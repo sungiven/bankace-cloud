@@ -7,7 +7,11 @@ import org.slf4j.MDC;
 public record ApiError(String code, String message, @JsonInclude(JsonInclude.Include.ALWAYS) Object details, String traceId) {
 
     public static ApiError of(ErrorCode code, String message, Object details, String headerRequestId) {
+        return of(code.code(), message, details, headerRequestId);
+    }
+
+    public static ApiError of(String code, String message, Object details, String headerRequestId) {
         String mdc = MDC.get("requestId");
-        return new ApiError(code.code(), message, details, mdc != null ? mdc : headerRequestId);
+        return new ApiError(code, message, details, mdc != null ? mdc : headerRequestId);
     }
 }

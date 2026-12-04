@@ -21,6 +21,78 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/boom") String boom() { throw new IllegalStateException("secret stack"); }
     }
 
+    record Dto(@jakarta.validation.constraints.NotBlank String name) {}
+
+    @RestController
+    static class Ctl2 {
+        @org.springframework.web.bind.annotation.PostMapping("/valid")
+        String valid(@jakarta.validation.Valid @org.springframework.web.bind.annotation.RequestBody Dto d) { return "ok"; }
+
+        @org.springframework.web.bind.annotation.PostMapping("/json")
+        String json(@org.springframework.web.bind.annotation.RequestBody Dto d) { return "ok"; }
+
+        @GetMapping("/param")
+        String param(@org.springframework.web.bind.annotation.RequestParam @jakarta.validation.constraints.Min(1) int n) { return "ok"; }
+
+        @GetMapping("/cv")
+        String cv() {
+            var v = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator().validate(new Dto(""));
+            throw new jakarta.validation.ConstraintViolationException(v);
+        }
+
+        @GetMapping("/nf")
+        String nf() throws Exception {
+            throw new org.springframework.web.servlet.resource.NoResourceFoundException(org.springframework.http.HttpMethod.GET, "/nf");
+        }
+
+        @GetMapping("/rse")
+        String rse() {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "dup");
+        }
+    }
+
+    MockMvc mvc2() {
+        return MockMvcBuilders.standaloneSetup(new Ctl2()).setControllerAdvice(new GlobalExceptionHandler()).build();
+    }
+
+    @Test void notFoundIs404() throws Exception {
+        mvc2().perform(get("/nf")).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("COM-4040"));
+    }
+
+    @Test void methodNotAllowedIs405() throws Exception {
+        mvc2().perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/param"))
+                .andExpect(status().isMethodNotAllowed()).andExpect(jsonPath("$.code").value("COM-4050"));
+    }
+
+    @Test void malformedJsonIs400() throws Exception {
+        mvc2().perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/json")
+                .contentType("application/json").content("{bad"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COM-4000"));
+    }
+
+    @Test void responseStatusExceptionKeepsStatus() throws Exception {
+        mvc2().perform(get("/rse")).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("COM-4090"));
+    }
+
+    @Test void beanValidationListsFieldErrors() throws Exception {
+        mvc2().perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/valid")
+                .contentType("application/json").content("{\"name\":\"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COM-4000"))
+                .andExpect(jsonPath("$.details[0]").value(org.hamcrest.Matchers.startsWith("name:")));
+    }
+
+    @Test void parameterValidationIs400() throws Exception {
+        mvc2().perform(get("/param").param("n", "0"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COM-4000"))
+                .andExpect(jsonPath("$.details").isNotEmpty());
+    }
+
+    @Test void constraintViolationIs400() throws Exception {
+        mvc2().perform(get("/cv")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COM-4000")).andExpect(jsonPath("$.details[0]").isNotEmpty());
+    }
+
     MockMvc mvc;
 
     @BeforeEach void setUp() {
