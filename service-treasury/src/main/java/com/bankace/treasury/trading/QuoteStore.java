@@ -25,8 +25,16 @@ public class QuoteStore {
         }
     }
 
+    /** 非破坏性读取（GET），用于校验阶段；真正消费须调用 take。 */
+    public Optional<Quote> peek(String quoteId) {
+        return read(redis.opsForValue().get(PREFIX + quoteId));
+    }
+
     public Optional<Quote> take(String quoteId) {
-        String json = redis.opsForValue().getAndDelete(PREFIX + quoteId);
+        return read(redis.opsForValue().getAndDelete(PREFIX + quoteId));
+    }
+
+    private Optional<Quote> read(String json) {
         if (json == null) return Optional.empty();
         try {
             return Optional.of(EventJson.mapper().readValue(json, Quote.class));

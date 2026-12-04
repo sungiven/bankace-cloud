@@ -21,8 +21,8 @@ class DealSubmitRejectIT extends AbstractTreasuryIT {
     @Autowired TestRestTemplate rest;
     @Autowired JdbcTemplate jdbc;
 
-    final String maker = tokenFor("chenming", Map.of("TREASURY", "APPROVE"));
-    final String checker = tokenFor("liuyang", Map.of("TREASURY", "APPROVE"));
+    final String maker = JWT.token("U-chenming", "chenming", List.of("TRADER"), Map.of("TREASURY", "APPROVE"));
+    final String checker = JWT.token("U-liuyang", "liuyang", List.of("RISK_MANAGER"), Map.of("TREASURY", "APPROVE"));
 
     Map<String, Object> req(String notional, String spreadValue) {
         return new HashMap<>(Map.of("pair", "EUR/USD", "side", "BUY", "notional", notional,
@@ -78,6 +78,8 @@ class DealSubmitRejectIT extends AbstractTreasuryIT {
         assertThat(jdbc.queryForObject(
                 "select count(*) from outbox_event where msg_key=? and event_type='DealSubmitted' and topic='bankace.treasury.deal.v1'",
                 Integer.class, no)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select role from deal_audit where deal_no=? and action='SUBMIT'",
+                String.class, no)).isEqualTo("TRADER");
         assertThat(jdbc.queryForObject("select maker_id from deal where deal_no=?", String.class, no))
                 .isEqualTo("U-chenming");
     }
@@ -103,6 +105,8 @@ class DealSubmitRejectIT extends AbstractTreasuryIT {
         ResponseEntity<Map> s = post(maker, "/deals", submitBody(q, tampered, true, null));
         assertThat(s.getBody().get("code")).isEqualTo("TRE-4221");
         assertThat(detailCodes(s)).contains("QUOTE_MISMATCH");
+        // 要素不符后报价已作废
+        assertThat(detailCodes(post(maker, "/deals", submitBody(q, r, true, null)))).contains("QUOTE_EXPIRED");
 
         Map<String, Object> r2 = req("1210", "2");
         Map q2 = quote(r2);
@@ -117,6 +121,15 @@ class DealSubmitRejectIT extends AbstractTreasuryIT {
         ResponseEntity<Map> s = post(maker, "/deals", submitBody(quote(r), r, false, "客户议价"));
         assertThat(s.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
         assertThat(s.getBody().get("code")).isEqualTo("TRE-4222");
+    }
+
+    @Test
+    void recoverableErrorKeepsQuote() {
+        Map<String, Object> r = req("1350", "60");
+        Map q = quote(r);
+        assertThat(post(maker, "/deals", submitBody(q, r, false, "客户议价")).getBody().get("code")).isEqualTo("TRE-4222");
+        assertThat(post(maker, "/deals", submitBody(q, r, true, null)).getBody().get("code")).isEqualTo("TRE-4223");
+        assertThat(post(maker, "/deals", submitBody(q, r, true, "客户议价")).getStatusCode()).isEqualTo(HttpStatus.CREATED);
     }
 
     @Test
