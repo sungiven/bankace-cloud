@@ -79,6 +79,41 @@ class LoginIT extends AbstractIamIT {
     }
 
     @Test
+    void unknownUserIs401BadCredentialsAndLogged() {
+        ResponseEntity<JsonNode> res = login("no_such_user", "whatever", new HttpHeaders());
+        assertThat(res.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(res.getBody().get("code").asText()).isEqualTo("IAM-1001");
+        Map<String, Object> row = jdbc.queryForMap("SELECT * FROM iam_login_log WHERE username='no_such_user'");
+        assertThat(row.get("success")).isEqualTo(false);
+        assertThat(row.get("failure_reason")).isEqualTo("BAD_CREDENTIALS");
+    }
+
+    @Test
+    void parallelWrongPasswordsCannotExceedAttemptLimit() throws Exception {
+        int n = 20;
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(n);
+        var start = new java.util.concurrent.CountDownLatch(1);
+        java.util.List<java.util.concurrent.Future<Integer>> fs = new java.util.ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            fs.add(pool.submit(() -> {
+                start.await();
+                return login("lina_parallel_probe", "bad", new HttpHeaders()).getStatusCode().value();
+            }));
+        }
+        start.countDown();
+        int c401 = 0;
+        int c423 = 0;
+        for (var f : fs) {
+            int code = f.get();
+            if (code == 401) c401++;
+            else if (code == 423) c423++;
+        }
+        pool.shutdown();
+        assertThat(c401).isLessThanOrEqualTo(5);
+        assertThat(c401 + c423).isEqualTo(n);
+    }
+
+    @Test
     void fiveFailuresLockAccount() {
         for (int i = 0; i < 5; i++) {
             assertThat(login("zhaomin", "bad", new HttpHeaders()).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
