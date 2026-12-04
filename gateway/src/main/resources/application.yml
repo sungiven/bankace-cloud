@@ -1,0 +1,75 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: gateway
+  config:
+    import:
+      - optional:nacos:bankace-common.yaml?group=BANKACE
+      - optional:nacos:${spring.application.name}.yaml?group=BANKACE
+  cloud:
+    nacos:
+      server-addr: localhost:8848
+      discovery:
+        namespace: dev
+        group: BANKACE
+      config:
+        namespace: dev
+        group: BANKACE
+    gateway:
+      server:
+        webflux:
+          # 路由由代码仓库持有；uri 可被 bankace.gateway.*-uri 覆盖（测试/特殊环境），默认走 Nacos 负载均衡。
+          routes:
+            - id: iam-login
+              order: -1
+              uri: ${bankace.gateway.iam-uri:lb://service-iam}
+              predicates:
+                - Path=/api/iam/auth/login
+              filters:
+                - StripPrefix=2
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: 5
+                    redis-rate-limiter.burstCapacity: 10
+                    key-resolver: "#{@clientIpKeyResolver}"
+                - name: CircuitBreaker
+                  args:
+                    name: iam
+                    fallbackUri: forward:/fallback/iam
+            - id: iam
+              uri: ${bankace.gateway.iam-uri:lb://service-iam}
+              predicates:
+                - Path=/api/iam/**
+              filters:
+                - StripPrefix=2
+                - name: CircuitBreaker
+                  args:
+                    name: iam
+                    fallbackUri: forward:/fallback/iam
+            - id: treasury
+              uri: ${bankace.gateway.treasury-uri:lb://service-treasury}
+              predicates:
+                - Path=/api/treasury/**
+              filters:
+                - StripPrefix=2
+                - name: CircuitBreaker
+                  args:
+                    name: treasury
+                    fallbackUri: forward:/fallback/treasury
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+bankace:
+  security:
+    public-paths:
+      - /api/iam/auth/login
+      - /api/iam/auth/refresh
+      - /api/iam/.well-known/jwks.json
+      - /actuator/health/**
+      - /fallback/**

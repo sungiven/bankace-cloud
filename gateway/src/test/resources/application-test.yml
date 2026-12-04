@@ -1,0 +1,12 @@
+# 测试 profile：叠加在 main 的 application.yml（含路由）之上，不遮蔽之。
+spring:
+  cloud:
+    discovery:
+      enabled: false
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+        import-check:
+          enabled: false
