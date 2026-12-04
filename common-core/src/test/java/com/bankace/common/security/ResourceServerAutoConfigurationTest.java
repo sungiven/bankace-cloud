@@ -85,6 +85,34 @@ class ResourceServerAutoConfigurationTest {
                 .andExpect(jsonPath("$.code").value("COM-4010"));
     }
 
+    @Test void expiredTokenIs401() throws Exception {
+        var claims = base("APPROVE");
+        claims.put("iat", java.util.Date.from(java.time.Instant.now().minusSeconds(1800)));
+        claims.put("exp", java.util.Date.from(java.time.Instant.now().minusSeconds(900)));
+        mvc.perform(get("/secured").header("Authorization", bearer(claims))).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("COM-4010"));
+    }
+
+    @Test void tokenSignedByOtherKeyIs401() throws Exception {
+        try (TestJwtSupport other = TestJwtSupport.start()) {
+            mvc.perform(get("/secured").header("Authorization", "Bearer " + other.mint(base("APPROVE"))))
+                    .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("COM-4010"));
+        }
+    }
+
+    @Test void tokenWithoutJtiIs401() throws Exception {
+        var claims = base("APPROVE");
+        claims.put("jti", null);
+        mvc.perform(get("/secured").header("Authorization", bearer(claims))).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("COM-4010"));
+    }
+
+    @Test void revocationCheckerFailureIsFailClosed() throws Exception {
+        when(revoked.isRevoked(org.mockito.ArgumentMatchers.anyString())).thenThrow(new IllegalStateException("redis down"));
+        mvc.perform(get("/secured").header("Authorization", bearer(base("APPROVE"))))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("COM-4010"));
+    }
+
     @Test void insufficientPermissionIs403() throws Exception {
         mvc.perform(get("/secured").header("Authorization", bearer(base("OPERATE")))).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("COM-4030"));

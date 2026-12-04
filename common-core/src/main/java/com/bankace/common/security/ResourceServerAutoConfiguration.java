@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Objects;
 import org.aspectj.lang.annotation.Aspect;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,7 +30,9 @@ import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -52,22 +55,18 @@ public class ResourceServerAutoConfiguration {
     private static final Logger log = LoggerFactory.getLogger(ResourceServerAutoConfiguration.class);
 
     @Bean
-    @ConditionalOnBean(StringRedisTemplate.class)
-    @ConditionalOnMissingBean(RevokedTokenChecker.class)
-    public RedisRevokedTokenChecker redisRevokedTokenChecker(StringRedisTemplate redis) {
-        return new RedisRevokedTokenChecker(redis);
-    }
-
-    @Bean
     @ConditionalOnMissingBean(JwtDecoder.class)
     public JwtDecoder jwtDecoder(BankaceSecurityProperties props, ObjectProvider<RevokedTokenChecker> checker) {
         if (props.getJwkSetUri() == null || props.getJwkSetUri().isBlank()) {
             throw new IllegalStateException("缺少配置 bankace.security.jwk-set-uri");
         }
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(props.getJwkSetUri()).build();
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(props.getJwkSetUri())
+                .jwsAlgorithm(SignatureAlgorithm.RS256).build();
         // 无 RevokedTokenChecker bean（例如无 Redis）时视为“未吊销”。
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefaultWithIssuer(props.getIssuer()),
+                new JwtClaimValidator<Object>("exp", Objects::nonNull),
+                new JwtClaimValidator<Object>("jti", Objects::nonNull),
                 revocationValidator(checker.getIfAvailable())));
         return decoder;
     }
@@ -75,7 +74,7 @@ public class ResourceServerAutoConfiguration {
     /** 吊销检查；检查本身失败（如 Redis 不可用）时 fail-closed，按无效令牌处理。 */
     static OAuth2TokenValidator<Jwt> revocationValidator(RevokedTokenChecker checker) {
         return jwt -> {
-            if (checker == null || jwt.getId() == null) {
+            if (checker == null) {
                 return OAuth2TokenValidatorResult.success();
             }
             try {
@@ -114,6 +113,18 @@ public class ResourceServerAutoConfiguration {
         res.setContentType(MediaType.APPLICATION_JSON_VALUE);
         res.setCharacterEncoding("UTF-8");
         om.writeValue(res.getOutputStream(), ApiError.of(code, message, null, req.getHeader("X-Request-Id")));
+    }
+
+    /** Redis 类型只出现在此嵌套类中：spring-data-redis 为 optional，外层类不得引用，否则无 Redis 的服务内省时 NoClassDefFoundError。 */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = "org.springframework.data.redis.core.StringRedisTemplate")
+    static class RedisRevocationConfiguration {
+        @Bean
+        @ConditionalOnBean(StringRedisTemplate.class)
+        @ConditionalOnMissingBean(RevokedTokenChecker.class)
+        RedisRevokedTokenChecker redisRevokedTokenChecker(StringRedisTemplate redis) {
+            return new RedisRevokedTokenChecker(redis);
+        }
     }
 
     @Configuration(proxyBeanMethods = false)
