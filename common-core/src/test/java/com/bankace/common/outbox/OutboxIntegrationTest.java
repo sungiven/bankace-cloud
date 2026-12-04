@@ -67,6 +67,7 @@ class OutboxIntegrationTest {
     @Autowired PlatformTransactionManager txm;
     @Autowired OutboxPublisher publisher;
     @Autowired OutboxRelay relay;
+    @Autowired javax.sql.DataSource dataSource;
 
     @BeforeEach
     void clean() {
@@ -271,5 +272,27 @@ class OutboxIntegrationTest {
         assertThat(relay.relayBatch()).isEqualTo(1);
         assertThat(relay.relayBatch()).isEqualTo(1);
         assertThat(readEventTypes(topic, 2)).containsExactly("DealSubmitted", "DealBooked");
+    }
+
+    @Test
+    void relayReturnsZeroWhileAnotherInstanceHoldsAdvisoryLock() throws Exception {
+        EventEnvelope<Map<String, String>> ev = event("DealBooked", "FX-5");
+        new TransactionTemplate(txm).executeWithoutResult(s -> publisher.publish("t.lock", "FX-5", ev));
+
+        try (java.sql.Connection c = dataSource.getConnection()) {
+            c.setAutoCommit(false);
+            try (java.sql.PreparedStatement ps = c.prepareStatement("SELECT pg_try_advisory_xact_lock(?)")) {
+                ps.setLong(1, OutboxRelay.ADVISORY_LOCK_KEY);
+                try (java.sql.ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    assertThat(rs.getBoolean(1)).isTrue();
+                }
+            }
+            assertThat(relay.relayBatch()).isZero();
+            assertThat(status(ev.eventId())).isEqualTo("PENDING");
+            c.rollback();
+        }
+        assertThat(relay.relayBatch()).isEqualTo(1);
+        assertThat(status(ev.eventId())).isEqualTo("SENT");
     }
 }

@@ -22,6 +22,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <pre>UPDATE outbox_event SET status='PENDING', attempts=0, next_attempt_at=now()
  *  WHERE status='FAILED' AND topic=? AND msg_key=?;</pre>
  * （确认放弃该事件则改为 status='SENT'。）
+ * <p>顺序依据 seq（序号分配顺序）：同一聚合的写事务必须由调用方串行化（如对聚合行加悲观/乐观锁），
+ * 否则并发事务的提交顺序可能与 seq 不一致。
  * <p>语义为至少一次投递：Kafka 发送成功后若事务提交失败，该行会被重发，消费方须幂等。
  */
 public class OutboxRelay {

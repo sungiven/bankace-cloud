@@ -13,4 +13,7 @@ CREATE TABLE outbox_event (
     last_error      text
 );
 CREATE INDEX idx_outbox_event_status_next ON outbox_event (status, next_attempt_at);
-CREATE INDEX idx_outbox_event_key_seq ON outbox_event (topic, msg_key, seq);
+-- 队头阻塞检查：只索引未 SENT 的行，SENT 行不论累积多少都不影响扫描
+CREATE INDEX idx_outbox_event_key_seq_unsent ON outbox_event (topic, msg_key, seq) WHERE status <> 'SENT';
+-- 外层候选行扫描
+CREATE INDEX idx_outbox_event_pending_seq ON outbox_event (seq) WHERE status = 'PENDING';
