@@ -1,0 +1,14 @@
+server:
+  port: 8081
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:15432/iam_db
+    username: iam
+    password: iam
+bankace:
+  iam:
+    initial-password: Bankace@2026
+    jwt:
+      key-id: bankace-dev-1
+      private-key: file:../infra/keys/dev/jwt-private.pem
+      public-key: file:../infra/keys/dev/jwt-public.pem

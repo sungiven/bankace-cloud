@@ -1,0 +1,11 @@
+spring:
+  kafka:
+    bootstrap-servers: localhost:9092
+  data:
+    redis:
+      host: localhost
+      port: 16379
+bankace:
+  security:
+    jwk-set-uri: http://localhost:8081/.well-known/jwks.json
+  business-date: 2026-11-11
