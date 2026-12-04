@@ -15,7 +15,7 @@ public class FallbackController {
 
     @RequestMapping("/fallback/{id}")
     public ResponseEntity<ApiError> fallback(@PathVariable String id,
-            @RequestHeader(value = RequestIdGlobalFilter.HEADER, required = false) String requestId) {
+            @RequestHeader(value = RequestIdWebFilter.HEADER, required = false) String requestId) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(ApiError.of(GatewayErrors.UNAVAILABLE, "下游服务暂不可用：" + id, Map.of("service", id), requestId));
     }

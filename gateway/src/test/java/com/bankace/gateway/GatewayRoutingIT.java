@@ -70,6 +70,7 @@ class GatewayRoutingIT {
         r.add("bankace.security.jwk-set-uri", JWT::jwksUri);
         r.add("bankace.gateway.iam-uri", () -> "http://localhost:" + IAM.getPort());
         r.add("bankace.gateway.treasury-uri", () -> "http://localhost:" + TREASURY.getPort());
+        r.add("bankace.gateway.cors.allowed-origins", () -> "http://allowed.example");
         r.add("spring.data.redis.host", REDIS::getHost);
         r.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
     }
@@ -84,7 +85,35 @@ class GatewayRoutingIT {
     void unauthenticatedRequestIs401() {
         web.get().uri("/api/treasury/deals").exchange()
                 .expectStatus().isUnauthorized()
-                .expectBody().jsonPath("$.code").isEqualTo("GW-4010");
+                .expectHeader().exists("X-Request-Id")
+                .expectBody().jsonPath("$.code").isEqualTo("GW-4010")
+                .jsonPath("$.traceId").value(v -> assertThat(v).isNotNull());
+        String rid = web.get().uri("/api/treasury/deals").exchange().returnResult(String.class)
+                .getResponseHeaders().getFirst("X-Request-Id");
+        web.get().uri("/api/treasury/deals").header("X-Request-Id", rid).exchange()
+                .expectBody().jsonPath("$.traceId").isEqualTo(rid);
+    }
+
+    @Test
+    void invalidClientRequestIdIsRegenerated() {
+        web.get().uri("/api/treasury/deals").header("X-Request-Id", "bad id!").exchange()
+                .expectHeader().value("X-Request-Id", v -> assertThat(v).isNotEqualTo("bad id!").hasSize(36));
+    }
+
+    @Test
+    void corsPreflightFromAllowedOriginPasses() {
+        web.options().uri("/api/treasury/deals").header("Origin", "http://allowed.example")
+                .header("Access-Control-Request-Method", "POST")
+                .header("Access-Control-Request-Headers", "authorization,content-type").exchange()
+                .expectStatus().is2xxSuccessful()
+                .expectHeader().valueEquals("Access-Control-Allow-Origin", "http://allowed.example");
+    }
+
+    @Test
+    void corsPreflightFromOtherOriginGetsNoAllowOrigin() {
+        web.options().uri("/api/treasury/deals").header("Origin", "http://evil.example")
+                .header("Access-Control-Request-Method", "POST").exchange()
+                .expectHeader().doesNotExist("Access-Control-Allow-Origin");
     }
 
     @Test @Order(2)

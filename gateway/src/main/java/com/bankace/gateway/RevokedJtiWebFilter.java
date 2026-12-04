@@ -1,6 +1,7 @@
 package com.bankace.gateway;
 
 import com.bankace.common.security.RevocationKeys;
+import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
@@ -37,6 +38,7 @@ public class RevokedJtiWebFilter implements WebFilter {
                         return Mono.just(true);
                     }
                     return redis.hasKey(RevocationKeys.revokedJti(jti))
+                            .timeout(Duration.ofMillis(500))
                             .onErrorResume(e -> {
                                 log.error("吊销检查失败，拒绝令牌", e);
                                 return Mono.just(true);

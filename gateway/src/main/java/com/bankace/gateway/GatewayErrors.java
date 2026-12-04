@@ -26,7 +26,7 @@ public final class GatewayErrors {
         byte[] body;
         try {
             body = EventJson.mapper().writeValueAsBytes(
-                    ApiError.of(code, message, null, exchange.getRequest().getHeaders().getFirst(RequestIdGlobalFilter.HEADER)));
+                    ApiError.of(code, message, null, exchange.getRequest().getHeaders().getFirst(RequestIdWebFilter.HEADER)));
         } catch (JsonProcessingException e) {
             return Mono.error(e);
         }
