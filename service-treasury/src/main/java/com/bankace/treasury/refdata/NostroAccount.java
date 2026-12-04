@@ -1,0 +1,28 @@
+package com.bankace.treasury.refdata;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+import java.math.BigDecimal;
+
+@Entity
+@Table(name = "nostro_account")
+public class NostroAccount {
+    @Id
+    private String currency;
+    private String correspondent;
+    private String accountNo;
+    private BigDecimal balance;
+    @Version
+    private long version;
+
+    protected NostroAccount() {}
+
+    public String getCurrency() { return currency; }
+    public String getCorrespondent() { return correspondent; }
+    public String getAccountNo() { return accountNo; }
+    public BigDecimal getBalance() { return balance; }
+    public void setBalance(BigDecimal balance) { this.balance = balance; }
+    public long getVersion() { return version; }
+}

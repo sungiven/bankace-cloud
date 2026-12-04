@@ -1,0 +1,31 @@
+spring:
+  application:
+    name: service-treasury
+  config:
+    import:
+      - optional:nacos:bankace-common.yaml?group=BANKACE
+      - optional:nacos:${spring.application.name}.yaml?group=BANKACE
+  cloud:
+    nacos:
+      server-addr: localhost:8848
+      discovery:
+        namespace: dev
+        group: BANKACE
+      config:
+        namespace: dev
+        group: BANKACE
+  flyway:
+    locations: classpath:db/migration,classpath:db/common
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+server:
+  port: 8082
+
+bankace:
+  business-date: 2026-11-11
+  security:
+    public-paths:
+      - /actuator/health/**

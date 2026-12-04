@@ -1,0 +1,53 @@
+package com.bankace.treasury.refdata;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bankace.treasury.AbstractTreasuryIT;
+import com.bankace.treasury.TreasuryProperties;
+import java.math.BigDecimal;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+class SeedDataIT extends AbstractTreasuryIT {
+    @Autowired JdbcTemplate jdbc;
+    @Autowired TreasuryProperties props;
+    @Autowired CurrencyRepository currencies;
+    @Autowired CurrencyPairRepository pairs;
+    @Autowired CounterpartyBalanceRepository balances;
+    @Autowired NostroAccountRepository nostros;
+
+    @Test
+    void seedLimitsMatchSpec() {
+        assertThat(limit("COUNTERPARTY", "CITI_FX", "used_amount")).isEqualByComparingTo("2400000");
+        assertThat(limit("COUNTERPARTY", "CITI_FX", "limit_amount")).isEqualByComparingTo("8000000");
+        assertThat(limit("GROUP", "FX_ALL", "used_amount")).isEqualByComparingTo("9200000");
+        assertThat(jdbc.queryForObject("select count(*) from limit_line", Integer.class)).isEqualTo(7);
+    }
+
+    @Test
+    void seedRefdataMatchesSpec() {
+        assertThat(currencies.count()).isEqualTo(5);
+        assertThat(currencies.findById("KZT").orElseThrow().getUsdPer()).isEqualByComparingTo("0.0021044");
+        assertThat(pairs.findById("USD/KZT").orElseThrow().getOneSidePips()).isEqualTo(20);
+        assertThat(pairs.findById("USD/KZT").orElseThrow().getMid()).isEqualByComparingTo("475.20");
+        assertThat(balances.findAll()).hasSize(5);
+        assertThat(nostros.findById("KZT").orElseThrow().getBalance()).isEqualByComparingTo("5000000000");
+        assertThat(jdbc.queryForObject("select count(*) from gl_account", Integer.class)).isEqualTo(13);
+        assertThat(jdbc.queryForObject("select used_usd from purpose_contract where contract_no='SVC-2026-331'",
+                BigDecimal.class)).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void propertiesBound() {
+        assertThat(props.getBusinessDate()).hasToString("2026-11-11");
+        assertThat(props.getOwnBic()).isEqualTo("BKACKZKA");
+        assertThat(props.getBaseCurrency()).isEqualTo("USD");
+        assertThat(props.getContractThresholdUsd()).isEqualByComparingTo("50000");
+    }
+
+    private BigDecimal limit(String level, String key, String col) {
+        return jdbc.queryForObject("select " + col + " from limit_line where level=? and ref_key=?",
+                BigDecimal.class, level, key);
+    }
+}
