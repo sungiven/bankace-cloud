@@ -1,9 +1,7 @@
 package com.bankace.common.outbox;
 
 import java.nio.charset.StandardCharsets;
-import java.sql.Timestamp;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -16,12 +14,21 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 轮询 Relay。每批在单个事务内 SELECT ... FOR UPDATE SKIP LOCKED + 状态更新，
- * 多实例并发运行时同一行不会被两个实例同时发送。
- * 语义为至少一次投递：Kafka 发送成功后若事务提交失败，该行会被重发，消费方须幂等。
+ * 轮询 Relay。
+ * <p>每批在单个事务内完成 SELECT ... FOR UPDATE SKIP LOCKED 与状态更新，并先取
+ * {@code pg_try_advisory_xact_lock}：同一时刻只有一个实例在发送，避免同 key 的不同行被并发发送。
+ * <p>同 topic+msg_key 严格按 seq 保序（队头阻塞）：只有“其前面没有未 SENT 行”的 PENDING 行才会被选中，
+ * 因此前一条退避中/FAILED 时，后续同 key 事件不会越过它。FAILED 行会一直阻塞其 key，直到运维处理，例如：
+ * <pre>UPDATE outbox_event SET status='PENDING', attempts=0, next_attempt_at=now()
+ *  WHERE status='FAILED' AND topic=? AND msg_key=?;</pre>
+ * （确认放弃该事件则改为 status='SENT'。）
+ * <p>语义为至少一次投递：Kafka 发送成功后若事务提交失败，该行会被重发，消费方须幂等。
  */
 public class OutboxRelay {
     private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);
+
+    /** 串行化各 relay 实例的批次（事务级 advisory lock）。 */
+    static final long ADVISORY_LOCK_KEY = 0x62616E6B4F425831L;
 
     private record Row(UUID id, String topic, String key, String eventType, String payload, int attempts) {}
 
@@ -41,7 +48,10 @@ public class OutboxRelay {
     @Scheduled(fixedDelayString = "${bankace.outbox.poll-interval:500ms}")
     public void poll() {
         try {
-            relayBatch();
+            // 队头阻塞下每批每个 key 至多推进一行，连续排空直到无可发送行（设上限防止饥饿）
+            for (int i = 0; i < 100 && relayBatch() > 0; i++) {
+                // keep draining
+            }
         } catch (RuntimeException e) {
             log.warn("Outbox relay 本轮失败，下轮重试: {}", e.toString());
         }
@@ -54,10 +64,16 @@ public class OutboxRelay {
     }
 
     private int doBatch() {
+        Boolean locked = jdbc.queryForObject("SELECT pg_try_advisory_xact_lock(?)", Boolean.class, ADVISORY_LOCK_KEY);
+        if (!Boolean.TRUE.equals(locked)) {
+            return 0; // 另一个 relay 实例正在发送
+        }
         List<Row> rows = jdbc.query(
-                "SELECT id, topic, msg_key, event_type, payload::text AS payload, attempts FROM outbox_event "
-                        + "WHERE status = 'PENDING' AND next_attempt_at <= now() "
-                        + "ORDER BY created_at LIMIT ? FOR UPDATE SKIP LOCKED",
+                "SELECT o.id, o.topic, o.msg_key, o.event_type, o.payload::text AS payload, o.attempts "
+                        + "FROM outbox_event o WHERE o.status = 'PENDING' AND o.next_attempt_at <= now() "
+                        + "AND NOT EXISTS (SELECT 1 FROM outbox_event e WHERE e.topic = o.topic "
+                        + "AND e.msg_key = o.msg_key AND e.seq < o.seq AND e.status <> 'SENT') "
+                        + "ORDER BY o.seq LIMIT ? FOR UPDATE OF o SKIP LOCKED",
                 (rs, i) -> new Row(rs.getObject("id", UUID.class), rs.getString("topic"),
                         rs.getString("msg_key"), rs.getString("event_type"), rs.getString("payload"),
                         rs.getInt("attempts")),
@@ -98,10 +114,12 @@ public class OutboxRelay {
                     attempts, err, r.id());
             return;
         }
-        Instant next = Instant.now().plus(backoff(r.attempts()));
-        log.warn("Outbox 发送失败，退避重试: id={}, attempts={}, next={}, error={}", r.id(), attempts, next, err);
-        jdbc.update("UPDATE outbox_event SET attempts = ?, next_attempt_at = ?, last_error = ? WHERE id = ?",
-                attempts, Timestamp.from(next), err, r.id());
+        long delayMs = backoff(r.attempts()).toMillis();
+        log.warn("Outbox 发送失败，{}ms 后重试: id={}, attempts={}, error={}", delayMs, r.id(), attempts, err);
+        // 用数据库时间计算，避免 JVM 与 DB 时钟偏差扭曲退避
+        jdbc.update("UPDATE outbox_event SET attempts = ?, "
+                        + "next_attempt_at = now() + (?::bigint) * interval '1 millisecond', last_error = ? WHERE id = ?",
+                attempts, delayMs, err, r.id());
     }
 
     /** min(base * 2^attemptsSoFar, max)，避免移位溢出。 */

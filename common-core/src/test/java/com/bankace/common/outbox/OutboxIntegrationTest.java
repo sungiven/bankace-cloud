@@ -179,4 +179,97 @@ class OutboxIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT attempts FROM outbox_event WHERE id = ?", Integer.class,
                 ev.eventId())).isEqualTo(2);
     }
+
+    private EventEnvelope<Map<String, String>> event(String type, String key) {
+        return EventEnvelope.of(type, "Deal", key, "service-treasury", Map.of("a", "b"));
+    }
+
+    private List<String> readEventTypes(String topic, int expected) {
+        Properties p = new Properties();
+        p.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers());
+        p.put(ConsumerConfig.GROUP_ID_CONFIG, "t-" + UUID.randomUUID());
+        p.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+        p.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName());
+        p.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName());
+        java.util.ArrayList<String> types = new java.util.ArrayList<>();
+        try (KafkaConsumer<String, String> c = new KafkaConsumer<>(p)) {
+            c.subscribe(List.of(topic));
+            long deadline = System.currentTimeMillis() + 20_000;
+            while (types.size() < expected && System.currentTimeMillis() < deadline) {
+                for (ConsumerRecord<String, String> r : c.poll(Duration.ofSeconds(1))) {
+                    types.add(new String(r.headers().lastHeader("eventType").value(), StandardCharsets.UTF_8));
+                }
+            }
+        }
+        return types;
+    }
+
+    @Test
+    void sameTransactionPublishOrderIsPreserved() {
+        String topic = "t.order." + UUID.randomUUID();
+        new TransactionTemplate(txm).executeWithoutResult(s -> {
+            publisher.publish(topic, "FX-9", event("DealSubmitted", "FX-9"));
+            publisher.publish(topic, "FX-9", event("DealApproved", "FX-9"));
+            publisher.publish(topic, "FX-9", event("DealBooked", "FX-9"));
+        });
+        int total = 0;
+        for (int n; (n = relay.relayBatch()) > 0; ) {
+            total += n;
+        }
+        assertThat(total).isEqualTo(3);
+        assertThat(readEventTypes(topic, 3)).containsExactly("DealSubmitted", "DealApproved", "DealBooked");
+    }
+
+    @Test
+    void laterSameKeyRowIsNotSentWhileEarlierRowBacksOff_thenRecovers() {
+        String topic = "t.block." + UUID.randomUUID();
+        EventEnvelope<Map<String, String>> a = event("DealSubmitted", "FX-7");
+        EventEnvelope<Map<String, String>> b = event("DealBooked", "FX-7");
+        EventEnvelope<Map<String, String>> other = event("DealSubmitted", "FX-8");
+        new TransactionTemplate(txm).executeWithoutResult(s -> publisher.publish(topic, "FX-7", a));
+        new TransactionTemplate(txm).executeWithoutResult(s -> publisher.publish(topic, "FX-7", b));
+        new TransactionTemplate(txm).executeWithoutResult(s -> publisher.publish(topic, "FX-8", other));
+
+        // A 发送失败 -> 退避到未来
+        OutboxRelay failing = new OutboxRelay(jdbc, new TransactionTemplate(txm), mockFailingKafka(),
+                new OutboxProperties());
+        assertThat(failing.relayBatch()).isZero();
+        assertThat(status(a.eventId())).isEqualTo("PENDING");
+
+        // Kafka 恢复，但 A 仍在退避：B 不得越过 A；不同 key 的 other 可以发送
+        assertThat(relay.relayBatch()).isEqualTo(1);
+        assertThat(status(b.eventId())).isEqualTo("PENDING");
+        assertThat(status(other.eventId())).isEqualTo("SENT");
+
+        // 退避到期后恢复：A 先于 B 投递
+        jdbc.update("UPDATE outbox_event SET next_attempt_at = now() WHERE id = ?", a.eventId());
+        assertThat(relay.relayBatch()).isEqualTo(1);
+        assertThat(status(a.eventId())).isEqualTo("SENT");
+        assertThat(status(b.eventId())).isEqualTo("PENDING");
+        assertThat(relay.relayBatch()).isEqualTo(1);
+        assertThat(status(b.eventId())).isEqualTo("SENT");
+        assertThat(readEventTypes(topic, 3)).hasSize(3).containsSubsequence("DealSubmitted", "DealBooked");
+    }
+
+    @Test
+    void failedRowBlocksLaterSameKeyRows() {
+        String topic = "t.failed." + UUID.randomUUID();
+        EventEnvelope<Map<String, String>> a = event("DealSubmitted", "FX-6");
+        EventEnvelope<Map<String, String>> b = event("DealBooked", "FX-6");
+        new TransactionTemplate(txm).executeWithoutResult(s -> publisher.publish(topic, "FX-6", a));
+        new TransactionTemplate(txm).executeWithoutResult(s -> publisher.publish(topic, "FX-6", b));
+
+        assertThat(failingRelay(1).relayBatch()).isZero();
+        assertThat(status(a.eventId())).isEqualTo("FAILED");
+
+        assertThat(relay.relayBatch()).isZero();
+        assertThat(status(b.eventId())).isEqualTo("PENDING");
+
+        // 运维恢复后按序投递
+        jdbc.update("UPDATE outbox_event SET status='PENDING', attempts=0, next_attempt_at=now() WHERE id = ?",
+                a.eventId());
+        assertThat(relay.relayBatch()).isEqualTo(1);
+        assertThat(relay.relayBatch()).isEqualTo(1);
+        assertThat(readEventTypes(topic, 2)).containsExactly("DealSubmitted", "DealBooked");
+    }
 }

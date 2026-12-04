@@ -3,6 +3,13 @@ package com.bankace.common.outbox;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+/**
+ * Outbox 配置。默认退避 1s 起翻倍、封顶 5m，maxAttempts=300（封顶后约 24 小时）以容忍长时间 Kafka 停机；
+ * 由于队头阻塞，只有每个 key 的队头行累计 attempts。超限后行变为 FAILED 并 log.error，且阻塞同 key 后续事件。
+ * 运维恢复：
+ * <pre>UPDATE outbox_event SET status='PENDING', attempts=0, next_attempt_at=now()
+ *  WHERE status='FAILED' AND topic=? AND msg_key=?;</pre>
+ */
 @ConfigurationProperties("bankace.outbox")
 public class OutboxProperties {
     private boolean enabled = true;
@@ -10,7 +17,7 @@ public class OutboxProperties {
     private Duration pollInterval = Duration.ofMillis(500);
     private Duration backoffBase = Duration.ofSeconds(1);
     private Duration backoffMax = Duration.ofMinutes(5);
-    private int maxAttempts = 10;
+    private int maxAttempts = 300;
     private Duration sendTimeout = Duration.ofSeconds(10);
 
     public boolean isEnabled() { return enabled; }
