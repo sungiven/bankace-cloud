@@ -26,3 +26,6 @@ out/
 # Worktrees / agent scratch
 .claude/worktrees/
 .superpowers/
+
+# 开发密钥
+infra/keys/dev/
