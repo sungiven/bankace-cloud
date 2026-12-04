@@ -1,2 +1,3 @@
 com.bankace.common.web.CommonWebAutoConfiguration
 com.bankace.common.security.ResourceServerAutoConfiguration
+com.bankace.common.outbox.OutboxAutoConfiguration
