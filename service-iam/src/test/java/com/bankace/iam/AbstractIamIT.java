@@ -11,13 +11,15 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT)
 public abstract class AbstractIamIT {
     protected static final String KEY_ID = "test-key-1";
     protected static final String PASSWORD = "Bankace@2026";
 
     static final PostgreSQLContainer<?> PG = new PostgreSQLContainer<>("postgres:16");
     static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7").withExposedPorts(6379);
+    /** JWKS URI 在上下文启动期就要用到，${local.server.port} 此时尚不可解析，故预先选定空闲端口。 */
+    static final int PORT = freePort();
     static Path privatePem;
     static Path publicPem;
 
@@ -34,6 +36,14 @@ public abstract class AbstractIamIT {
             Files.writeString(privatePem, pem("PRIVATE KEY", kp.getPrivate().getEncoded()));
             Files.writeString(publicPem, pem("PUBLIC KEY", kp.getPublic().getEncoded()));
         } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static int freePort() {
+        try (java.net.ServerSocket s = new java.net.ServerSocket(0)) {
+            return s.getLocalPort();
+        } catch (java.io.IOException e) {
             throw new IllegalStateException(e);
         }
     }
@@ -55,7 +65,7 @@ public abstract class AbstractIamIT {
         r.add("bankace.iam.jwt.key-id", () -> KEY_ID);
         r.add("bankace.iam.jwt.private-key", () -> "file:" + privatePem);
         r.add("bankace.iam.jwt.public-key", () -> "file:" + publicPem);
-        r.add("bankace.security.jwk-set-uri",
-                () -> "http://localhost:${local.server.port}/.well-known/jwks.json");
+        r.add("server.port", () -> PORT);
+        r.add("bankace.security.jwk-set-uri", () -> "http://localhost:" + PORT + "/.well-known/jwks.json");
     }
 }

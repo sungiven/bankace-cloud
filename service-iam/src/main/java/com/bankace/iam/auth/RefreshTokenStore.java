@@ -26,6 +26,24 @@ public class RefreshTokenStore {
         return token;
     }
 
+    /** 原子消费（GETDEL）：旧令牌只能被成功消费一次，返回 userId；不存在/已用返回 null。 */
+    public String consume(String token) {
+        if (token == null || token.isBlank()) {
+            return null;
+        }
+        return redis.opsForValue().getAndDelete(key(token));
+    }
+
+    /** 登出：仅当令牌属于该用户时才删除，防止删除他人令牌。 */
+    public void revokeIfOwnedBy(String token, String userId) {
+        if (token == null || token.isBlank()) {
+            return;
+        }
+        if (userId.equals(redis.opsForValue().get(key(token)))) {
+            redis.delete(key(token));
+        }
+    }
+
     private static String key(String token) {
         return "iam:refresh:" + token;
     }

@@ -38,4 +38,30 @@ public class PermissionService {
         }, roles.toArray());
         return result;
     }
+
+    public record RoleMatrix(String role, String roleName, Map<Module, PermissionLevel> permissions) {}
+
+    /** 全部角色的完整矩阵（7 个模块全列，缺省 NONE）。 */
+    public List<RoleMatrix> matrix() {
+        Map<String, RoleMatrix> out = new java.util.LinkedHashMap<>();
+        jdbc.query("SELECT code, name FROM iam_role ORDER BY code", rs -> {
+            out.put(rs.getString("code"),
+                    new RoleMatrix(rs.getString("code"), rs.getString("name"), allNone()));
+        });
+        jdbc.query("SELECT role_code, module, level FROM iam_role_permission", rs -> {
+            RoleMatrix m = out.get(rs.getString("role_code"));
+            if (m != null) {
+                m.permissions().put(Module.valueOf(rs.getString("module")), PermissionLevel.valueOf(rs.getString("level")));
+            }
+        });
+        return List.copyOf(out.values());
+    }
+
+    public static Map<Module, PermissionLevel> allNone() {
+        Map<Module, PermissionLevel> m = new EnumMap<>(Module.class);
+        for (Module x : Module.values()) {
+            m.put(x, PermissionLevel.NONE);
+        }
+        return m;
+    }
 }
