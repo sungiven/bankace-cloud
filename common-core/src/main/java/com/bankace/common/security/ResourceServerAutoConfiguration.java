@@ -1,0 +1,128 @@
+package com.bankace.common.security;
+
+import com.bankace.common.error.ApiError;
+import com.bankace.common.error.CommonErrorCode;
+import com.bankace.common.error.ErrorCode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import org.aspectj.lang.annotation.Aspect;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.MediaType;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.web.SecurityFilterChain;
+
+/**
+ * Servlet 资源服务器自动配置：无状态、JWKS 验签、issuer 校验、jti 吊销检查，401/403 输出统一 ApiError。
+ * GlobalExceptionHandler 由 CommonWebAutoConfiguration 注册（此处不重复注册）。
+ */
+@AutoConfiguration(
+        afterName = "org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration",
+        // 必须先于 Boot 默认的 SecurityFilterChain 注册，否则 @ConditionalOnMissingBean 会失效
+        beforeName = {
+                "org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration",
+                "org.springframework.boot.autoconfigure.security.servlet.ServletWebSecurityAutoConfiguration"})
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+@ConditionalOnClass({HttpSecurity.class, NimbusJwtDecoder.class})
+@EnableConfigurationProperties(BankaceSecurityProperties.class)
+public class ResourceServerAutoConfiguration {
+    private static final Logger log = LoggerFactory.getLogger(ResourceServerAutoConfiguration.class);
+
+    @Bean
+    @ConditionalOnBean(StringRedisTemplate.class)
+    @ConditionalOnMissingBean(RevokedTokenChecker.class)
+    public RedisRevokedTokenChecker redisRevokedTokenChecker(StringRedisTemplate redis) {
+        return new RedisRevokedTokenChecker(redis);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(JwtDecoder.class)
+    public JwtDecoder jwtDecoder(BankaceSecurityProperties props, ObjectProvider<RevokedTokenChecker> checker) {
+        if (props.getJwkSetUri() == null || props.getJwkSetUri().isBlank()) {
+            throw new IllegalStateException("缺少配置 bankace.security.jwk-set-uri");
+        }
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(props.getJwkSetUri()).build();
+        // 无 RevokedTokenChecker bean（例如无 Redis）时视为“未吊销”。
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                JwtValidators.createDefaultWithIssuer(props.getIssuer()),
+                revocationValidator(checker.getIfAvailable())));
+        return decoder;
+    }
+
+    /** 吊销检查；检查本身失败（如 Redis 不可用）时 fail-closed，按无效令牌处理。 */
+    static OAuth2TokenValidator<Jwt> revocationValidator(RevokedTokenChecker checker) {
+        return jwt -> {
+            if (checker == null || jwt.getId() == null) {
+                return OAuth2TokenValidatorResult.success();
+            }
+            try {
+                if (checker.isRevoked(jwt.getId())) {
+                    return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "令牌已吊销", null));
+                }
+            } catch (RuntimeException e) {
+                log.error("吊销检查失败，拒绝令牌", e);
+                return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "吊销检查不可用", null));
+            }
+            return OAuth2TokenValidatorResult.success();
+        };
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(SecurityFilterChain.class)
+    public SecurityFilterChain bankaceSecurityFilterChain(HttpSecurity http, BankaceSecurityProperties props,
+            JwtDecoder decoder, ObjectProvider<ObjectMapper> mapper) throws Exception {
+        ObjectMapper om = mapper.getIfAvailable(ObjectMapper::new);
+        String[] publicPaths = props.getPublicPaths().toArray(String[]::new);
+        http.csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(a -> a.requestMatchers(publicPaths).permitAll().anyRequest().authenticated())
+                .oauth2ResourceServer(o -> o.jwt(j -> j.decoder(decoder))
+                        .authenticationEntryPoint((req, res, ex) ->
+                                write(om, req, res, CommonErrorCode.UNAUTHENTICATED, "未登录或令牌无效"))
+                        .accessDeniedHandler((req, res, ex) ->
+                                write(om, req, res, CommonErrorCode.FORBIDDEN, "无权限")))
+                .exceptionHandling(Customizer.withDefaults());
+        return http.build();
+    }
+
+    private static void write(ObjectMapper om, HttpServletRequest req, HttpServletResponse res, ErrorCode code,
+            String message) throws IOException {
+        res.setStatus(code.status().value());
+        res.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        res.setCharacterEncoding("UTF-8");
+        om.writeValue(res.getOutputStream(), ApiError.of(code, message, null, req.getHeader("X-Request-Id")));
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(Aspect.class)
+    static class PermissionAspectConfiguration {
+        @Bean
+        @ConditionalOnMissingBean
+        PermissionAspect permissionAspect() {
+            return new PermissionAspect();
+        }
+    }
+}

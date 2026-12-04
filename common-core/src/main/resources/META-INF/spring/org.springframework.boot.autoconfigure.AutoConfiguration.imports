@@ -1,1 +1,2 @@
 com.bankace.common.web.CommonWebAutoConfiguration
+com.bankace.common.security.ResourceServerAutoConfiguration
