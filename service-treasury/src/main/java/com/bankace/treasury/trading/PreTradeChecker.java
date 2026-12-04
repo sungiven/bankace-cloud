@@ -145,6 +145,20 @@ public class PreTradeChecker {
         return out;
     }
 
+    /**
+     * 批准时复检：以成交落库字段重建请求与定价，重跑同一组硬检查，仅返回 BLOCK 项（WARN 在批准时无意义；
+     * 报价时效/一致性不属于本方法）。注意：此处读取限额不加锁，批准时的并发限额占用由 Task 13 加锁再校验。
+     */
+    @Transactional(readOnly = true)
+    public List<CheckResult> checkForApproval(DealEntity d) {
+        QuoteRequest req = new QuoteRequest(d.getPair(), d.getSide(), d.getNotional(), d.getSpreadMethod(),
+                d.getSpreadValue(), d.getCounterpartyCode(), d.getValueDate(), d.getContractNo());
+        PricingResult p = new PricingResult(d.getMid(), d.getBid(), d.getOffer(), d.getEffectiveSpread(),
+                d.getClientRate(), d.getCounterAmount(), d.getSpreadIncome(), d.getDeviationPct(),
+                d.getUsdEquivalent());
+        return check(req, p).stream().filter(c -> c.level() == CheckLevel.BLOCK).toList();
+    }
+
     private void limitCheck(List<CheckResult> out, LimitLevel level, String refKey, BigDecimal usd) {
         LimitLineEntity l = limits.findByLevelAndRefKey(level, refKey).orElse(null);
         if (l == null) {
