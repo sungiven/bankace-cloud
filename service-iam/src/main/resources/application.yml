@@ -1,0 +1,30 @@
+spring:
+  application:
+    name: service-iam
+  config:
+    import:
+      - optional:nacos:bankace-common.yaml?group=BANKACE
+      - optional:nacos:${spring.application.name}.yaml?group=BANKACE
+  cloud:
+    nacos:
+      server-addr: localhost:8848
+      discovery:
+        namespace: dev
+        group: BANKACE
+      config:
+        namespace: dev
+        group: BANKACE
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+bankace:
+  outbox:
+    enabled: false   # IAM 不发布领域事件，无 outbox 表
+  security:
+    public-paths:
+      - /auth/login
+      - /auth/refresh
+      - /.well-known/jwks.json
+      - /actuator/health/**

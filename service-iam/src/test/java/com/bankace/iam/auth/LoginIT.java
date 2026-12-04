@@ -1,0 +1,90 @@
+package com.bankace.iam.auth;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bankace.iam.AbstractIamIT;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.nimbusds.jwt.SignedJWT;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+class LoginIT extends AbstractIamIT {
+    @Autowired TestRestTemplate rest;
+    @Autowired JdbcTemplate jdbc;
+
+    private ResponseEntity<JsonNode> login(String u, String p, HttpHeaders h) {
+        return rest.postForEntity("/auth/login", new HttpEntity<>(Map.of("username", u, "password", p), h),
+                JsonNode.class);
+    }
+
+    @Test
+    void loginIssuesRs256TokenWithPermissionClaims() throws Exception {
+        ResponseEntity<JsonNode> res = login("chenming", PASSWORD, new HttpHeaders());
+        assertThat(res.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(res.getBody().get("tokenType").asText()).isEqualTo("Bearer");
+        assertThat(res.getBody().get("refreshToken").asText()).isNotBlank();
+        SignedJWT jwt = SignedJWT.parse(res.getBody().get("accessToken").asText());
+        assertThat(jwt.getHeader().getAlgorithm().getName()).isEqualTo("RS256");
+        assertThat(jwt.getHeader().getKeyID()).isEqualTo(KEY_ID);
+        var c = jwt.getJWTClaimsSet();
+        assertThat(c.getIssuer()).isEqualTo("bankace-iam");
+        assertThat(c.getStringClaim("username")).isEqualTo("chenming");
+        assertThat(c.getStringListClaim("roles")).containsExactly("TRADER");
+        Map<String, Object> perms = c.getJSONObjectClaim("perms");
+        assertThat(perms.get("TREASURY")).isEqualTo("OPERATE");
+        assertThat(perms.get("COMPLIANCE")).isNull();
+        assertThat(c.getJWTID()).isNotBlank();
+        assertThat((c.getExpirationTime().getTime() - c.getIssueTime().getTime()) / 1000).isEqualTo(900);
+        assertThat(res.getBody().get("expiresIn").asLong()).isBetween(890L, 900L);
+    }
+
+    @Test
+    void wrongPasswordIs401AndLogged() {
+        HttpHeaders h = new HttpHeaders();
+        h.add("X-Forwarded-For", "10.1.2.3, 10.9.9.9");
+        h.add("User-Agent", "it-agent");
+        ResponseEntity<JsonNode> res = login("lina", "nope", h);
+        assertThat(res.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(res.getBody().get("code").asText()).isEqualTo("IAM-1001");
+        Map<String, Object> row = jdbc.queryForMap("SELECT * FROM iam_login_log ORDER BY id DESC LIMIT 1");
+        assertThat(row.get("success")).isEqualTo(false);
+        assertThat(row.get("username")).isEqualTo("lina");
+        assertThat(row.get("failure_reason")).isEqualTo("BAD_CREDENTIALS");
+        assertThat(row.get("ip")).isEqualTo("10.1.2.3");
+        assertThat(row.get("user_agent")).isEqualTo("it-agent");
+    }
+
+    @Test
+    void disabledUserCannotLogin() {
+        ResponseEntity<JsonNode> res = login("zhouli", PASSWORD, new HttpHeaders());
+        assertThat(res.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(res.getBody().get("code").asText()).isEqualTo("IAM-1002");
+    }
+
+    @Test
+    void successfulLoginIsLogged() {
+        login("liuyang", PASSWORD, new HttpHeaders());
+        Map<String, Object> row = jdbc.queryForMap(
+                "SELECT * FROM iam_login_log WHERE username='liuyang' ORDER BY id DESC LIMIT 1");
+        assertThat(row.get("success")).isEqualTo(true);
+        assertThat(jdbc.queryForObject("SELECT last_login_at IS NOT NULL FROM iam_user WHERE username='liuyang'",
+                Boolean.class)).isTrue();
+    }
+
+    @Test
+    void fiveFailuresLockAccount() {
+        for (int i = 0; i < 5; i++) {
+            assertThat(login("zhaomin", "bad", new HttpHeaders()).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        }
+        ResponseEntity<JsonNode> res = login("zhaomin", PASSWORD, new HttpHeaders());
+        assertThat(res.getStatusCode().value()).isEqualTo(423);
+        assertThat(res.getBody().get("code").asText()).isEqualTo("IAM-1003");
+    }
+}

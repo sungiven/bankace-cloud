@@ -1,0 +1,26 @@
+# 注意：本文件会遮蔽 main 的 application.yml（同名 classpath 资源），故需重复必要的非 Nacos 配置。
+spring:
+  application:
+    name: service-iam
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+        import-check:
+          enabled: false
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+bankace:
+  outbox:
+    enabled: false
+  security:
+    public-paths:
+      - /auth/login
+      - /auth/refresh
+      - /.well-known/jwks.json
+      - /actuator/health/**
