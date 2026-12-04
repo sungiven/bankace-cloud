@@ -25,6 +25,10 @@ public abstract class AbstractTreasuryIT {
         JWT = TestJwtSupport.start();
     }
 
+    protected static String tokenFor(String username, java.util.Map<String, String> perms) {
+        return JWT.token("U-" + username, username, java.util.List.of(), perms);
+    }
+
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
         r.add("spring.datasource.url", PG::getJdbcUrl);
