@@ -69,8 +69,31 @@ class PreTradeCheckerIT extends AbstractTreasuryIT {
 
     @Test
     void termCurrencyHolidayIsBlocked() {
-        assertThat(has(run(req("CITI_FX", Side.BUY, "1000000", "2", LocalDate.of(2026, 12, 25), "SVC-2026-331")),
+        // 2026-07-03 仅 USD(term) 假日，EUR(base) 营业日（同时早于业务日，两项独立报告）
+        assertThat(has(run(req("CITI_FX", Side.BUY, "1000000", "2", LocalDate.of(2026, 7, 3), "SVC-2026-331")),
                 CheckCode.VALUE_DATE_NON_BUSINESS, CheckLevel.BLOCK)).isTrue();
+    }
+
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Test
+    void missingLimitLineIsBlockedFailClosed() {
+        jdbc.update("INSERT INTO counterparty (code, name, bic, resident) VALUES ('NOLIMIT_CP', 'No Limit', 'NOLMUS33', false)");
+        try {
+            List<CheckResult> l = run(req("NOLIMIT_CP", Side.BUY, "100", "2", VD, null));
+            CheckResult r = l.stream().filter(x -> x.code() == CheckCode.LIMIT_EXCEEDED).findFirst().orElseThrow();
+            assertThat(r.level()).isEqualTo(CheckLevel.BLOCK);
+            assertThat(r.details()).containsEntry("level", "COUNTERPARTY").containsEntry("refKey", "NOLIMIT_CP")
+                    .containsEntry("configured", false);
+        } finally {
+            jdbc.update("DELETE FROM counterparty WHERE code = 'NOLIMIT_CP'");
+        }
+    }
+
+    @Test
+    void fingerprintTreatsBlankContractNoAsNull() {
+        assertThat(req("CITI_FX", Side.BUY, "100", "2", VD, "  ").fingerprint())
+                .isEqualTo(req("CITI_FX", Side.BUY, "100.00", "2", VD, null).fingerprint());
     }
 
     @Test

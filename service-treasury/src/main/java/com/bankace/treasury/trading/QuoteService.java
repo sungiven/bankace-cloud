@@ -41,12 +41,18 @@ public class QuoteService {
         PricingResult p = engine.price(new PricingRequest(cp.getBaseCcy(), cp.getTermCcy(), cp.getMid(), cp.getPip(),
                 cp.getOneSidePips(), r.side(), r.notional(), r.spreadMethod(), r.spreadValue(), baseUsdPer));
         List<CheckResult> checks = checker.check(r, p);
+        // 合同规则未触发时，报价不携带合同号（防止后续回填/占用无关或他人合同）；空白视为未提供
+        boolean contractUsed = checks.stream().anyMatch(
+                c -> c.code() == CheckCode.CONTRACT_REQUIRED || c.code() == CheckCode.CONTRACT_BACKFILL);
+        QuoteRequest q = new QuoteRequest(r.pair(), r.side(), r.notional(), r.spreadMethod(), r.spreadValue(),
+                r.counterpartyCode(), r.valueDate(),
+                contractUsed && r.contractNo() != null && !r.contractNo().isBlank() ? r.contractNo().trim() : null);
         boolean blocked = checks.stream().anyMatch(c -> c.level() == CheckLevel.BLOCK);
         Instant expires = Instant.now().plus(TTL);
         String id = null;
         if (!blocked) {
             id = UUID.randomUUID().toString();
-            store.save(new Quote(id, r, p, checks, expires), TTL);
+            store.save(new Quote(id, q, p, checks, expires), TTL);
         }
         return new QuoteResponse(id, r.pair(), r.side(), r.notional(), p.mid(), p.bid(), p.offer(),
                 p.effectiveSpread(), p.clientRate(), p.counterAmount(), p.spreadIncome(), p.deviationPct(),

@@ -86,7 +86,8 @@ public class PreTradeChecker {
         if (req.valueDate().isBefore(props.getBusinessDate())) {
             block(out, CheckCode.VALUE_DATE_IN_PAST, "起息日早于业务日",
                     Map.of("valueDate", req.valueDate(), "businessDate", props.getBusinessDate()));
-        } else if (!calendar.isBusinessDay(req.valueDate(), base, term)) {
+        }
+        if (!calendar.isBusinessDay(req.valueDate(), base, term)) {
             block(out, CheckCode.VALUE_DATE_NON_BUSINESS, "起息日不是营业日",
                     Map.of("valueDate", req.valueDate(), "currencies", List.of(base, term)));
         }
@@ -146,7 +147,16 @@ public class PreTradeChecker {
 
     private void limitCheck(List<CheckResult> out, LimitLevel level, String refKey, BigDecimal usd) {
         LimitLineEntity l = limits.findByLevelAndRefKey(level, refKey).orElse(null);
-        if (l == null) return;
+        if (l == null) {
+            // 未配置限额行视为不可交易（fail-closed）
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("level", level.name());
+            d.put("refKey", refKey);
+            d.put("configured", false);
+            out.add(new CheckResult(CheckCode.LIMIT_EXCEEDED, CheckLevel.BLOCK,
+                    level + "/" + refKey + " 未配置限额", d));
+            return;
+        }
         BigDecimal after = l.getUsedAmount().add(usd);
         BigDecimal ratio = after.multiply(HUNDRED).divide(l.getLimitAmount(), 2, RoundingMode.HALF_UP);
         Map<String, Object> d = new LinkedHashMap<>();

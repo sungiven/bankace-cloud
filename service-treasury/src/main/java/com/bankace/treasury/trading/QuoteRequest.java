@@ -15,7 +15,7 @@ public record QuoteRequest(@NotBlank String pair, @NotNull Side side, @NotNull B
     public String fingerprint() {
         return String.join("|", pair, String.valueOf(side), plain(notional), String.valueOf(spreadMethod),
                 plain(spreadValue), counterpartyCode, String.valueOf(valueDate),
-                contractNo == null ? "" : contractNo);
+                contractNo == null ? "" : contractNo.trim());
     }
 
     private static String plain(BigDecimal v) {

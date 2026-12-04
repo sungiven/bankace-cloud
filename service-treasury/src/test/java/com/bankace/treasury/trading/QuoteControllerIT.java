@@ -64,6 +64,17 @@ class QuoteControllerIT extends AbstractTreasuryIT {
     }
 
     @Test
+    void unneededContractNoIsDroppedFromStoredQuote() {
+        // JPM_LDN 非居民：传入他人合同号，规则未触发 → 报价不携带合同号
+        ResponseEntity<Map> r = post(tokenFor("chenming", Map.of("TREASURY", "OPERATE")),
+                body("JPM_LDN", "100", "SVC-2026-331"));
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String id = (String) r.getBody().get("quoteId");
+        assertThat(id).isNotBlank();
+        assertThat(store.take(id).orElseThrow().request().contractNo()).isNull();
+    }
+
+    @Test
     void quoteRequiresOperate() {
         assertThat(post(tokenFor("viewer", Map.of("TREASURY", "VIEW")), body("CITI_FX", "1000000", "SVC-2026-331"))
                 .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
