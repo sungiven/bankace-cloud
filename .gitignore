@@ -22,3 +22,7 @@ out/
 # Env / secrets
 .env
 *.local
+
+# Worktrees / agent scratch
+.claude/worktrees/
+.superpowers/
