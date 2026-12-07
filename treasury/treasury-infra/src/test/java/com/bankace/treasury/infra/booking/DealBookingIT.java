@@ -4,29 +4,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 
+import com.bankace.contracts.treasury.DealBooked;
+import com.bankace.contracts.treasury.DealBookedEnvelope;
 import com.bankace.treasury.AbstractTreasuryIT;
+import com.bankace.treasury.CommittedDealEvents;
 import com.bankace.treasury.SeedReset;
 import com.bankace.treasury.domain.clearing.Mt300Builder;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
-import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import org.apache.kafka.clients.consumer.ConsumerConfig;
-import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.apache.kafka.clients.consumer.KafkaConsumer;
-import org.apache.kafka.common.header.Header;
-import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,6 +42,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 class DealBookingIT extends AbstractTreasuryIT {
     @Autowired TestRestTemplate rest;
     @Autowired JdbcTemplate jdbc;
+    @Autowired CommittedDealEvents events;
     @MockitoSpyBean Mt300Builder mt300Builder;
 
     final String maker = JWT.token("U-chenming", "chenming", List.of("TRADER"), Map.of("TREASURY", "APPROVE"));
@@ -179,18 +173,16 @@ class DealBookingIT extends AbstractTreasuryIT {
         assertThat(count("SELECT count(*) FROM treasury.deal_audit WHERE deal_no = ? AND action = 'APPROVE' "
                 + "AND user_id = 'U-liuyang' AND role = 'RISK_MANAGER' AND comment = '同意'", no)).isEqualTo(1);
 
-        assertThat(count("SELECT count(*) FROM treasury.outbox_event WHERE msg_key = ? AND event_type = 'DealBooked' "
-                + "AND topic = 'bankace.treasury.deal.v1'", no)).isEqualTo(1);
-        Map<String, Object> p = jdbc.queryForMap("SELECT payload->'payload'->>'journalLines' AS jl, "
-                + "payload->'payload'->>'mt300Ref' AS ref, payload->'payload'->>'checkerId' AS checker, "
-                + "payload->'payload'->>'contractNo' AS contract, payload->'payload'->>'tradeDate' AS td "
-                + "FROM treasury.outbox_event "
-                + "WHERE msg_key = ? AND event_type = 'DealBooked'", no);
-        assertThat(p.get("jl")).isEqualTo("5");
-        assertThat(p.get("ref")).isEqualTo("MT300-" + no);
-        assertThat(p.get("checker")).isEqualTo("U-liuyang");
-        assertThat(p.get("contract")).isEqualTo("SVC-2026-331");
-        assertThat(p.get("td")).isEqualTo("2026-11-11");
+        // 原断言 outbox_event 行与 JSON 载荷：改为断言随事务提交的 DealBooked 信封（outbox / Kafka 线上格式见 OutboxBridgeIT）
+        assertThat(events.of(DealBookedEnvelope.class, no)).singleElement().satisfies(e -> {
+            DealBooked p = e.payload();
+            assertThat(p.journalLines()).isEqualTo(5);
+            assertThat(p.mt300Ref()).isEqualTo("MT300-" + no);
+            assertThat(p.checkerId()).isEqualTo("U-liuyang");
+            assertThat(p.contractNo()).isEqualTo("SVC-2026-331");
+            assertThat(p.tradeDate()).hasToString("2026-11-11");
+            assertThat(e.producer()).isEqualTo("service-treasury");
+        });
     }
 
     @Test
@@ -214,7 +206,7 @@ class DealBookingIT extends AbstractTreasuryIT {
         assertThat(one("SELECT balance FROM treasury.counterparty_balance WHERE counterparty_code = 'CITI_FX' AND currency = 'USD'"))
                 .isEqualByComparingTo("5000000");
         assertThat(one("SELECT used_usd FROM treasury.purpose_contract WHERE contract_no = 'SVC-2026-331'")).isEqualByComparingTo("0");
-        assertThat(count("SELECT count(*) FROM treasury.outbox_event WHERE msg_key = ? AND event_type = 'DealBooked'", no)).isZero();
+        assertThat(events.of(DealBookedEnvelope.class, no)).isEmpty();
         assertThat(jdbc.queryForObject("SELECT status FROM treasury.deal WHERE deal_no = ?", String.class, no))
                 .isEqualTo("PENDING_REVIEW");
         assertThat(count("SELECT count(*) FROM treasury.deal_audit WHERE deal_no = ? AND action = 'APPROVE'", no)).isZero();
@@ -250,7 +242,7 @@ class DealBookingIT extends AbstractTreasuryIT {
         assertThat(conflict.getBody().get("code")).isEqualTo("TRE-4091");
         assertThat(count("SELECT count(*) FROM treasury.journal_entry WHERE deal_no = ?", no)).isEqualTo(5);
         assertThat(count("SELECT count(*) FROM treasury.limit_usage WHERE deal_no = ?", no)).isEqualTo(3);
-        assertThat(count("SELECT count(*) FROM treasury.outbox_event WHERE msg_key = ? AND event_type = 'DealBooked'", no)).isEqualTo(1);
+        assertThat(events.of(DealBookedEnvelope.class, no)).hasSize(1);
     }
 
     @Test
@@ -299,37 +291,5 @@ class DealBookingIT extends AbstractTreasuryIT {
     @Test
     void unknownDealIs404() {
         assertThat(approve(checker, "FX-2026-999999").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-    }
-
-    @Test
-    void relayPublishesDealBookedToKafka() throws Exception {
-        String no = smallJpm("1800");
-        assertThat(approve(checker, no).getStatusCode()).isEqualTo(HttpStatus.OK);
-
-        Properties p = new Properties();
-        p.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers());
-        p.put(ConsumerConfig.GROUP_ID_CONFIG, "deal-booking-it-" + UUID.randomUUID());
-        p.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
-        p.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
-        p.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
-        try (KafkaConsumer<String, String> c = new KafkaConsumer<>(p)) {
-            c.subscribe(List.of("bankace.treasury.deal.v1"));
-            long deadline = System.currentTimeMillis() + 10_000;
-            ConsumerRecord<String, String> found = null;
-            while (found == null && System.currentTimeMillis() < deadline) {
-                for (ConsumerRecord<String, String> rec : c.poll(Duration.ofMillis(500))) {
-                    Header h = rec.headers().lastHeader("eventType");
-                    if (no.equals(rec.key()) && h != null && "DealBooked".equals(new String(h.value()))) {
-                        found = rec;
-                    }
-                }
-            }
-            assertThat(found).as("10s 内收到 DealBooked key=" + no).isNotNull();
-            JsonNode v = new ObjectMapper().readTree(found.value());
-            assertThat(v.path("eventType").asText()).isEqualTo("DealBooked");
-            assertThat(v.path("aggregateId").asText()).isEqualTo(no);
-            assertThat(v.path("payload").path("mt300Ref").asText()).isEqualTo("MT300-" + no);
-            assertThat(v.path("payload").path("journalLines").asInt()).isEqualTo(5);
-        }
     }
 }

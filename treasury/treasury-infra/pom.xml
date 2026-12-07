@@ -25,14 +25,11 @@
         <dependency><groupId>com.bankace</groupId><artifactId>common-core</artifactId><version>${project.version}</version></dependency>
         <dependency><groupId>com.bankace</groupId><artifactId>treasury-domain</artifactId><version>${project.version}</version></dependency>
         <dependency><groupId>com.bankace</groupId><artifactId>treasury-application</artifactId><version>${project.version}</version></dependency>
-        <dependency><groupId>com.bankace</groupId><artifactId>common-kafka</artifactId><version>${project.version}</version></dependency>
         <dependency><groupId>com.bankace</groupId><artifactId>treasury-events</artifactId><version>${project.version}</version></dependency>
         <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
         <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-testcontainers</artifactId><scope>test</scope></dependency>
         <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers</artifactId><scope>test</scope></dependency>
         <dependency><groupId>org.testcontainers</groupId><artifactId>postgresql</artifactId><scope>test</scope></dependency>
-        <dependency><groupId>org.testcontainers</groupId><artifactId>kafka</artifactId><scope>test</scope></dependency>
-        <dependency><groupId>org.springframework.kafka</groupId><artifactId>spring-kafka-test</artifactId><scope>test</scope></dependency>
         <dependency><groupId>org.springframework.security</groupId><artifactId>spring-security-test</artifactId><scope>test</scope></dependency>
         <dependency><groupId>com.squareup.okhttp3</groupId><artifactId>mockwebserver</artifactId><scope>test</scope></dependency>
         <dependency><groupId>com.bankace</groupId><artifactId>common-core</artifactId><type>test-jar</type><scope>test</scope></dependency>

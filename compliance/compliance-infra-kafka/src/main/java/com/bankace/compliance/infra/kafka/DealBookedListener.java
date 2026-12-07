@@ -3,7 +3,6 @@ package com.bankace.compliance.infra.kafka;
 import com.bankace.common.event.EnvelopeReader;
 import com.bankace.common.event.EventEnvelope;
 import com.bankace.compliance.application.IngestDealUseCase;
-import com.bankace.compliance.application.monitoring.MonitoringService;
 import com.bankace.contracts.treasury.DealBooked;
 import com.bankace.contracts.treasury.DealEventTypes;
 import com.bankace.contracts.treasury.TreasuryTopics;
@@ -30,7 +29,7 @@ public class DealBookedListener {
         this.ingest = ingest;
     }
 
-    @KafkaListener(topics = TreasuryTopics.DEAL, groupId = MonitoringService.CONSUMER, concurrency = "3")
+    @KafkaListener(topics = TreasuryTopics.DEAL, groupId = IngestDealUseCase.CONSUMER, concurrency = "3")
     @SuppressWarnings("unchecked")
     public void onMessage(String value) {
         Optional<EventEnvelope<?>> env = reader.read(value);

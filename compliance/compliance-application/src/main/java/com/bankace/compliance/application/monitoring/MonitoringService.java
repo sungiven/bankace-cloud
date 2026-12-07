@@ -38,8 +38,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class MonitoringService implements IngestDealUseCase {
-    /** 消费者名：幂等去重键与 Kafka 消费组共用。 */
-    public static final String CONSUMER = "compliance-monitor";
     /** tradeDate 缺失（旧事件）时，approvedAt 按此时区换算成交日。 */
     static final ZoneId TRADE_ZONE = ZoneId.of("Asia/Almaty");
     private static final Logger log = LoggerFactory.getLogger(MonitoringService.class);

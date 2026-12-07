@@ -2,7 +2,10 @@ package com.bankace.treasury.infra.trading;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bankace.contracts.treasury.DealRejectedEnvelope;
+import com.bankace.contracts.treasury.DealSubmittedEnvelope;
 import com.bankace.treasury.AbstractTreasuryIT;
+import com.bankace.treasury.CommittedDealEvents;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +23,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class DealSubmitRejectIT extends AbstractTreasuryIT {
     @Autowired TestRestTemplate rest;
     @Autowired JdbcTemplate jdbc;
+    @Autowired CommittedDealEvents events;
 
     final String maker = JWT.token("U-chenming", "chenming", List.of("TRADER"), Map.of("TREASURY", "APPROVE"));
     final String checker = JWT.token("U-liuyang", "liuyang", List.of("RISK_MANAGER"), Map.of("TREASURY", "APPROVE"));
@@ -65,7 +69,7 @@ class DealSubmitRejectIT extends AbstractTreasuryIT {
     }
 
     @Test
-    void submitCreatesPendingDealAuditAndOutbox() {
+    void submitCreatesPendingDealAuditAndEvent() {
         Map<String, Object> r = req("1000", "2");
         ResponseEntity<Map> s = post(maker, "/deals", submitBody(quote(r), r, true, null));
         assertThat(s.getStatusCode()).isEqualTo(HttpStatus.CREATED);
@@ -75,9 +79,12 @@ class DealSubmitRejectIT extends AbstractTreasuryIT {
         assertThat(((List) s.getBody().get("audit"))).hasSize(1);
         assertThat(jdbc.queryForObject("select count(*) from treasury.deal_audit where deal_no=? and action='SUBMIT'",
                 Integer.class, no)).isEqualTo(1);
-        assertThat(jdbc.queryForObject(
-                "select count(*) from treasury.outbox_event where msg_key=? and event_type='DealSubmitted' and topic='bankace.treasury.deal.v1'",
-                Integer.class, no)).isEqualTo(1);
+        // 原断言 outbox_event 行（主题 bankace.treasury.deal.v1）：outbox 写入与主题/key 断言见 treasury-infra-kafka 的 OutboxBridgeIT
+        assertThat(events.of(DealSubmittedEnvelope.class, no)).singleElement().satisfies(e -> {
+            assertThat(e.eventType()).isEqualTo("DealSubmitted");
+            assertThat(e.payload().dealNo()).isEqualTo(no);
+            assertThat(e.payload().makerId()).isEqualTo("U-chenming");
+        });
         assertThat(jdbc.queryForObject("select role from treasury.deal_audit where deal_no=? and action='SUBMIT'",
                 String.class, no)).isEqualTo("TRADER");
         assertThat(jdbc.queryForObject("select maker_id from treasury.deal where deal_no=?", String.class, no))
@@ -85,7 +92,7 @@ class DealSubmitRejectIT extends AbstractTreasuryIT {
     }
 
     @Test
-    void outboxEventCarriesRequestIdAsTraceId() {
+    void dealEventCarriesRequestIdAsTraceId() {
         Map<String, Object> r = req("1050", "2");
         HttpHeaders h = new HttpHeaders();
         h.setBearerAuth(maker);
@@ -95,9 +102,8 @@ class DealSubmitRejectIT extends AbstractTreasuryIT {
         assertThat(s.getStatusCode()).as(String.valueOf(s.getBody())).isEqualTo(HttpStatus.CREATED);
         assertThat(s.getHeaders().getFirst("X-Request-Id")).isEqualTo("it-trace-42");
         String no = (String) s.getBody().get("dealNo");
-        assertThat(jdbc.queryForObject(
-                "select payload->>'traceId' from treasury.outbox_event where msg_key=? and event_type='DealSubmitted'",
-                String.class, no)).isEqualTo("it-trace-42");
+        assertThat(events.of(DealSubmittedEnvelope.class, no)).singleElement()
+                .extracting(DealSubmittedEnvelope::traceId).isEqualTo("it-trace-42");
     }
 
     @Test
@@ -179,9 +185,8 @@ class DealSubmitRejectIT extends AbstractTreasuryIT {
         ResponseEntity<Map> ok = post(checker, "/deals/" + no + "/reject", Map.of("reason", "价格不合理"));
         assertThat(ok.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(ok.getBody().get("status")).isEqualTo("REJECTED");
-        assertThat(jdbc.queryForObject(
-                "select count(*) from treasury.outbox_event where msg_key=? and event_type='DealRejected'", Integer.class, no))
-                .isEqualTo(1);
+        assertThat(events.of(DealRejectedEnvelope.class, no)).singleElement()
+                .satisfies(e -> assertThat(e.payload().reason()).isEqualTo("价格不合理"));
         assertThat(jdbc.queryForObject("select count(*) from treasury.deal_audit where deal_no=? and action='REJECT'",
                 Integer.class, no)).isEqualTo(1);
     }

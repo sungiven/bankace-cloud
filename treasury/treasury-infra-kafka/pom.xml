@@ -9,9 +9,21 @@
     </parent>
     <artifactId>treasury-infra-kafka</artifactId>
     <name>treasury-infra-kafka</name>
+    <description>Treasury 微服务形态的 Kafka 适配：成交事务提交前把对外信封写入 Outbox（common-kafka 的 OutboxRelay 发出）</description>
 
     <dependencies>
         <dependency><groupId>com.bankace</groupId><artifactId>treasury-infra</artifactId><version>${project.version}</version></dependency>
+        <!-- Outbox 写入/中继与 outbox_event 迁移（classpath:db/kafka/outbox） -->
+        <dependency><groupId>com.bankace</groupId><artifactId>common-kafka</artifactId><version>${project.version}</version></dependency>
+
         <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-testcontainers</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.testcontainers</groupId><artifactId>postgresql</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.testcontainers</groupId><artifactId>kafka</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.springframework.security</groupId><artifactId>spring-security-test</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>com.squareup.okhttp3</groupId><artifactId>mockwebserver</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.awaitility</groupId><artifactId>awaitility</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>com.bankace</groupId><artifactId>common-core</artifactId><type>test-jar</type><scope>test</scope></dependency>
     </dependencies>
 </project>

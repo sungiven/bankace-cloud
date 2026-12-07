@@ -25,9 +25,7 @@ bankace:
     modules:
       - name: treasury
         schema: treasury
-        locations: [classpath:db/treasury, classpath:db/common/processed, classpath:db/kafka/outbox]
-  outbox:
-    schema: treasury
+        locations: [classpath:db/treasury, classpath:db/common/processed]   # 不含 outbox：outbox_event 迁移只在微服务形态（treasury-infra-kafka）
   business-date: 2026-11-11
   security:
     public-paths:

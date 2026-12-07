@@ -4,11 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
+import org.springframework.boot.autoconfigure.jdbc.JdbcTemplateAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -85,5 +88,49 @@ class ModuleMigrationsIT {
                     assertThat(ctx).hasNotFailed().hasBean("moduleMigrations");
                     assertThat(tableExists("c", "a_tab")).isTrue();
                 });
+    }
+
+    /** 记录单例初始化完成顺序。 */
+    static class InitOrder implements BeanPostProcessor {
+        final List<String> names = new CopyOnWriteArrayList<>();
+
+        @Override
+        public Object postProcessAfterInitialization(Object bean, String beanName) {
+            names.add(beanName);
+            return bean;
+        }
+    }
+
+    @Test
+    void detectorOrdersDataSourceDependentBeansAfterModuleMigrations() {
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(DataSourceAutoConfiguration.class,
+                        JdbcTemplateAutoConfiguration.class, ModuleMigrationsAutoConfiguration.class))
+                .withBean(InitOrder.class)
+                .withPropertyValues("spring.datasource.url=" + PG.getJdbcUrl(),
+                        "spring.datasource.username=" + PG.getUsername(),
+                        "spring.datasource.password=" + PG.getPassword(),
+                        "bankace.flyway.modules[0].name=d", "bankace.flyway.modules[0].schema=d",
+                        "bankace.flyway.modules[0].locations=classpath:db/test-a")
+                .run(ctx -> {
+                    assertThat(ctx).hasNotFailed();
+                    // 由 DatabaseInitializerDetector（spring.factories）而非逐类型 depends-on 后处理器建立的依赖
+                    assertThat(ctx.getBeanFactory().getBeanDefinition("jdbcTemplate").getDependsOn())
+                            .contains(ModuleMigrationsAutoConfiguration.BEAN_NAME);
+                    List<String> order = ctx.getBean(InitOrder.class).names;
+                    assertThat(order).contains(ModuleMigrationsAutoConfiguration.BEAN_NAME, "jdbcTemplate");
+                    assertThat(order.indexOf(ModuleMigrationsAutoConfiguration.BEAN_NAME))
+                            .isLessThan(order.indexOf("jdbcTemplate"));
+                    assertThat(tableExists("d", "a_tab")).isTrue();
+                });
+    }
+
+    @Test
+    void platformMigrationCreatesModulithEventPublicationTable() {
+        ModuleMigrationProperties props = new ModuleMigrationProperties();
+        props.setModules(List.of(new ModuleMigrationProperties.Module("platform", "platform",
+                List.of("classpath:db/platform"))));
+        new ModuleMigrations(ds, props).afterPropertiesSet();
+        assertThat(tableExists("platform", "event_publication")).isTrue();
     }
 }
