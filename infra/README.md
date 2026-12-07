@@ -20,6 +20,16 @@ bash infra/keys/gen-jwt-keys.sh                                          # 生�
 Kafka PLAINTEXT、kafka-ui 无登录），不得暴露到局域网。需要从其它机器访问时请走 SSH 隧道，不要改回 `0.0.0.0`。
 镜像版本均固定；升级 kafka-ui 时改 compose 中的 tag 并 `docker compose -f infra/docker-compose.yml up -d --wait`。
 
+## Kafka 数据卷
+* Kafka 数据落在命名卷 `kafka-data`（`KAFKA_LOG_DIRS=/var/lib/kafka/data`），容器重建不丢 topic / offset。
+  旧版本未设 `log.dirs`，数据在容器内 `/tmp/kafka-logs`，重建即丢。
+* **从旧版切到命名卷需要重建一次 kafka 容器，此次 topic 数据（含消费位点、死信）会清空**：
+  `sg docker -c 'docker compose -f infra/docker-compose.yml up -d --wait --force-recreate kafka kafka-init'`
+  （kafka-init 会重新建 topic；之后可用 `bash scripts/reset-treasury-data.sh` 让下游数据与 Kafka 对齐）。
+* `scripts/run-local.sh` 用 `up -d --wait --no-recreate`：只补起缺失/已停止的容器，**不会**因 compose 变更静默重建容器；
+  compose 有改动需生效时手动执行上面的 `up`（可指定服务名）。
+* `kafka-init` 脚本 `set -e`：任一建 topic 失败即非零退出，`--wait` 会报错而不是带着缺失的死信主题继续。
+
 ## Nacos 3 说明
 * 必需环境变量：`NACOS_AUTH_TOKEN`（base64，>=32 字节）、`NACOS_AUTH_IDENTITY_KEY/VALUE`。
 * `NACOS_AUTH_ENABLE=false`：SDK/gRPC 客户端无需鉴权。

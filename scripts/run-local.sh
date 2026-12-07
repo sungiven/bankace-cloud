@@ -23,7 +23,8 @@ health_up() { curl -sf --max-time 3 "http://localhost:$1/actuator/health" 2>/dev
 port_busy() { ss -ltn "sport = :$1" 2>/dev/null | grep -q LISTEN; }
 
 echo "==> [1/5] 启动 infra（docker compose --wait）"
-docker compose -f infra/docker-compose.yml up -d --wait
+# --no-recreate：只补起缺失/已停止的容器，不因 compose 变更静默重建（重建 kafka 会丢 topic 数据，见 infra/README）
+docker compose -f infra/docker-compose.yml up -d --wait --no-recreate
 # 已有数据卷时 init 脚本不会再执行：幂等补齐新增服务的角色与库（如 compliance_db）
 bash infra/postgres/ensure-databases.sh
 
