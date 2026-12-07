@@ -9,4 +9,13 @@
     </parent>
     <artifactId>iam-domain</artifactId>
     <name>iam-domain</name>
+    <description>IAM 领域层：纯 Java，无任何 Spring / JPA 依赖</description>
+
+    <dependencies>
+        <!-- 仅用 com.bankace.common.error（ErrorCode/BusinessException，无框架依赖）；common-core 的 Spring 依赖均为 optional，不会传递 -->
+        <dependency><groupId>com.bankace</groupId><artifactId>common-core</artifactId></dependency>
+
+        <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.assertj</groupId><artifactId>assertj-core</artifactId><scope>test</scope></dependency>
+    </dependencies>
 </project>

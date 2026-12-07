@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.bankace</groupId>
+        <artifactId>bankace-cloud</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+    <artifactId>common-archtest</artifactId>
+    <packaging>jar</packaging>
+    <name>common-archtest</name>
+    <description>架构守护规则（ArchUnit）：各服务 infra 模块以 test scope 引用</description>
+
+    <dependencies>
+        <dependency><groupId>com.tngtech.archunit</groupId><artifactId>archunit</artifactId></dependency>
+
+        <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.assertj</groupId><artifactId>assertj-core</artifactId><scope>test</scope></dependency>
+        <!-- 仅测试：违规样例类使用 JPA 注解 -->
+        <dependency><groupId>jakarta.persistence</groupId><artifactId>jakarta.persistence-api</artifactId><scope>test</scope></dependency>
+    </dependencies>
+</project>
