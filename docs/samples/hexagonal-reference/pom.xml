@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>3.3.5</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>com.bankace</groupId>
+    <artifactId>bankace-cloud</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+    <name>bankace-cloud</name>
+    <description>BankAce 平台 Spring Cloud 微服务实现（六边形分层、单体↔微服务可演进样板）</description>
+
+    <properties>
+        <java.version>21</java.version>
+        <spring-cloud.version>2023.0.3</spring-cloud.version>
+        <spring-modulith.version>1.2.5</spring-modulith.version>
+        <archunit.version>1.3.0</archunit.version>
+    </properties>
+
+    <modules>
+        <module>common-core</module>
+        <module>service-treasury</module>
+    </modules>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-dependencies</artifactId>
+                <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.springframework.modulith</groupId>
+                <artifactId>spring-modulith-bom</artifactId>
+                <version>${spring-modulith.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <!-- 内部模块版本统一管理 -->
+            <dependency>
+                <groupId>com.bankace</groupId><artifactId>common-core</artifactId><version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.bankace</groupId><artifactId>treasury-domain</artifactId><version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.bankace</groupId><artifactId>treasury-application</artifactId><version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.bankace</groupId><artifactId>treasury-infra</artifactId><version>${project.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+</project>
