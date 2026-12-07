@@ -83,7 +83,7 @@ curl -s -X POST localhost:8080/api/compliance/alerts/ALT-2026-1/close -H "$H" -H
 409 `CMP-4092`「规则已被他人修改」；参数越界返回 400 `CMP-4001`）、`GET /rules/{code}/changes`（VIEW；变更历史，最新在前，
 含变更前后的开关/参数与操作人）。无 COMPLIANCE 权限的用户（如 chenming）访问返回 403。
 
-**死信与排查**：消费失败按指数退避重试（1s 起 ×2，单次封顶 10s，累计约 60s），仍失败或属不可重试错误（信封非法、
+**死信与排查**：业务 / 数据类消费失败按指数退避重试（1s 起 ×2，单次封顶 10s，累计约 60s），仍失败或属不可重试错误（信封非法、
 反序列化失败等）时转入死信主题 `bankace.treasury.deal.v1.compliance-monitor.DLT`，并在 `logs/service-compliance.log`
 记录 `event sent to DLT …`（含原分区 / 偏移）。排查：
 ```bash
@@ -96,6 +96,24 @@ sg docker -c 'docker compose -f infra/docker-compose.yml exec -T kafka /opt/kafk
 ```
 死信头含异常类型与信息（`kafka_dlt-exception-*`）。修复原因后可把死信记录重新投递到源主题；消费按 `eventId` 幂等、且同一成交号只登记一次，重复投递不会重复生成流水或告警。
 首次启动时消费组从最早偏移（`earliest`）回放主题中的全部历史 `DealBooked`。
+**基础设施故障不进死信**：数据库 / 事务 / 连接类异常（连不上库、建不了事务、`TransientDataAccessException`、Redis 断连等）
+无限重试（单次间隔封顶 60s，`bankace.consumer.infra-backoff.max-interval`），日志 `infra failure, will retry without DLT …`；
+此时分区停在该消息上，**消费积压（上面 `--describe` 的 LAG）即告警信号**，恢复后自动继续。
+
+### 新增事件消费者清单
+在新服务里消费领域事件时按下面逐项落实（`common-core` 的 `KafkaConsumerAutoConfiguration` 只提供错误处理与 traceId，其余靠约定）：
+1. **开启消费侧配置**：`bankace.consumer.enabled=true`（同时需要 spring-kafka 与 `KafkaTemplate` bean，死信经它发送）。
+2. **注册载荷类型**：`new EnvelopeReader(Map.of(<eventType>, <Payload>.class, …))`；未注册的 eventType 读出为空，直接确认跳过。
+   载荷非法时抛 `InvalidEventException` → 不重试直接进死信。
+3. **幂等**：在 `@Transactional` 方法内调用 `IdempotentHandler.handleOnce(<consumer>, eventId, …)`，使「登记已处理」与业务写入同事务；
+   服务库需有 `processed_event` 表：Flyway `spring.flyway.locations` 加上 `classpath:db/common`（common-core 自带建表脚本）。
+4. **预建死信主题**：broker 关闭了自动建 topic，必须在 `infra/docker-compose.yml` 的 `kafka-init` 中加
+   `<源主题>.<groupId>.DLT`（分区数可少于源主题），否则投死信会卡住该分区。
+5. **只用 String 反序列化**（key / value 均为 `StringDeserializer`）：死信经 Boot 默认的 String `KafkaTemplate` 发送；
+   若改用 `ErrorHandlingDeserializer` 等，失败记录的值是 `byte[]`，需自行提供 ByteArray 序列化的模板给 `DeadLetterPublishingRecoverer`。
+6. **不要自定义容器工厂 / 多个 RecordInterceptor**：自动配置依赖 Boot 把唯一的 `CommonErrorHandler`、`RecordInterceptor`
+   挂到默认 `kafkaListenerContainerFactory`；自定义工厂或容器中存在多个拦截器时默认的重试/死信与 traceId 会被**静默绕过**，需手动挂上。
+7. **知晓重试语义**：业务异常有界重试后进死信；基础设施异常无限重试、永不进死信——用消费积压监控来发现，而不是死信。
 
 ## 测试
 ```bash
