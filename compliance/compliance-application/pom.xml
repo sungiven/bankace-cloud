@@ -9,8 +9,17 @@
     </parent>
     <artifactId>compliance-application</artifactId>
     <name>compliance-application</name>
+    <description>合规应用层：用例与出站端口；只依赖 domain、common-core、事件契约与 Spring Core/Tx（@Service、@Transactional）</description>
 
     <dependencies>
         <dependency><groupId>com.bankace</groupId><artifactId>compliance-domain</artifactId><version>${project.version}</version></dependency>
+        <dependency><groupId>com.bankace</groupId><artifactId>common-core</artifactId></dependency>
+        <dependency><groupId>com.bankace</groupId><artifactId>treasury-events</artifactId></dependency>
+        <dependency><groupId>org.springframework</groupId><artifactId>spring-context</artifactId></dependency>
+        <dependency><groupId>org.springframework</groupId><artifactId>spring-tx</artifactId></dependency>
+        <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-api</artifactId></dependency>
+
+        <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.assertj</groupId><artifactId>assertj-core</artifactId><scope>test</scope></dependency>
     </dependencies>
 </project>

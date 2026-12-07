@@ -14,12 +14,6 @@ spring:
   datasource:
     hikari:
       connection-init-sql: SET lock_timeout = '3s'
-  kafka:
-    consumer:
-      group-id: compliance-monitor
-      auto-offset-reset: earliest
-      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
 
 server:
   port: 8083
@@ -36,7 +30,7 @@ bankace:
   outbox:
     enabled: false
   consumer:
-    enabled: true
+    enabled: false   # 本模块不含 Kafka 适配器；成交事件经 IngestDealUseCase 直接注入（见 AbstractApiIT）
   security:
     public-paths:
       - /actuator/health/**
