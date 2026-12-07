@@ -8,7 +8,9 @@ public enum ComplianceErrorCode implements ErrorCode {
     NOT_ASSIGNEE("CMP-4031", 403),
     ALERT_NOT_FOUND("CMP-4041", 404),
     RULE_NOT_FOUND("CMP-4042", 404),
-    ALERT_STATE_CONFLICT("CMP-4091", 409);
+    ALERT_STATE_CONFLICT("CMP-4091", 409),
+    /** 规则已被他人修改（PUT 携带的 version 与当前不一致）。 */
+    RULE_VERSION_CONFLICT("CMP-4092", 409);
 
     private final String code;
     private final int status;

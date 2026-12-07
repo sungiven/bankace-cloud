@@ -79,7 +79,9 @@ curl -s -X POST localhost:8080/api/compliance/alerts/ALT-2026-1/close -H "$H" -H
   -d '{"disposition":"FALSE_POSITIVE","comment":"正常客盘交易"}'
 ```
 另有 `POST /alerts/{alertNo}/notes`、`POST /alerts/{alertNo}/escalate`（`{comment}`）与规则配置
-`GET /rules`、`PUT /rules/{code}`（`{enabled, params}`）。无 COMPLIANCE 权限的用户（如 chenming）访问返回 403。
+`GET /rules`（含 `version`）、`PUT /rules/{code}`（APPROVE；`{enabled, params, version?}`，带 `version` 且与当前不一致返回
+409 `CMP-4092`「规则已被他人修改」；参数越界返回 400 `CMP-4001`）、`GET /rules/{code}/changes`（VIEW；变更历史，最新在前，
+含变更前后的开关/参数与操作人）。无 COMPLIANCE 权限的用户（如 chenming）访问返回 403。
 
 **死信与排查**：消费失败按指数退避重试（1s 起 ×2，单次封顶 10s，累计约 60s），仍失败或属不可重试错误（信封非法、
 反序列化失败等）时转入死信主题 `bankace.treasury.deal.v1.compliance-monitor.DLT`，并在 `logs/service-compliance.log`
