@@ -48,9 +48,13 @@ class TreasuryQueryIT extends AbstractTreasuryIT {
     }
 
     String bookCase1() {
-        Map<String, Object> r = new HashMap<>(Map.of("pair", "EUR/USD", "side", "BUY", "notional", "1000000",
-                "spreadMethod", "PIPS", "spreadValue", "2", "counterpartyCode", "CITI_FX",
-                "valueDate", "2026-11-13", "contractNo", "SVC-2026-331"));
+        return book("CITI_FX", "1000000", "SVC-2026-331");
+    }
+
+    String book(String cp, String notional, String contractNo) {
+        Map<String, Object> r = new HashMap<>(Map.of("pair", "EUR/USD", "side", "BUY", "notional", notional,
+                "spreadMethod", "PIPS", "spreadValue", "2", "counterpartyCode", cp, "valueDate", "2026-11-13"));
+        if (contractNo != null) r.put("contractNo", contractNo);
         Map q = call(maker, HttpMethod.POST, "/quotes", r).getBody();
         Map<String, Object> b = new HashMap<>();
         b.put("quoteId", q.get("quoteId"));
@@ -137,7 +141,7 @@ class TreasuryQueryIT extends AbstractTreasuryIT {
     @Test
     void badParamsAre400AndUnknownDealIs404() {
         for (String url : List.of("/deals?size=201", "/deals?size=0", "/deals?page=-1", "/deals?status=BOGUS",
-                "/journal-entries?size=1000", "/mt-messages?size=201")) {
+                "/journal-entries?size=1000", "/ledger/accounts/6011/USD/deals?size=201", "/mt-messages?size=201")) {
             ResponseEntity<Map> r = call(viewer, HttpMethod.GET, url, null);
             assertThat(r.getStatusCode()).as(url).isEqualTo(HttpStatus.BAD_REQUEST);
             assertThat(r.getBody().get("code")).as(url).isEqualTo("COM-4000");
@@ -145,6 +149,10 @@ class TreasuryQueryIT extends AbstractTreasuryIT {
         ResponseEntity<Map> r = call(viewer, HttpMethod.GET, "/deals/FX-2026-999999", null);
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(r.getBody().get("code")).isEqualTo("TRE-4041");
+        bookCase1();
+        book("JPM_LDN", "1000", null);
+        assertThat(list("/ledger/accounts/6011/USD/deals?size=1").getBody()).hasSize(1);
+        assertThat(list("/ledger/accounts/6011/USD/deals").getBody().size()).isGreaterThanOrEqualTo(2);
         assertThat(list("/deals?size=200").getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 }

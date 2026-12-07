@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 
 import com.bankace.treasury.AbstractTreasuryIT;
+import com.bankace.treasury.SeedReset;
 import com.bankace.treasury.clearing.Mt300Builder;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -57,7 +58,7 @@ class DealBookingIT extends AbstractTreasuryIT {
     @BeforeEach
     @AfterEach
     void resetToSeed() {
-        com.bankace.treasury.SeedReset.reset(jdbc);
+        SeedReset.reset(jdbc);
     }
 
     // ---- helpers -----------------------------------------------------------------------------

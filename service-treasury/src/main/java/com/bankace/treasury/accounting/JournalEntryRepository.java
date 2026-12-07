@@ -25,8 +25,8 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntryEntity
     List<AccountTotals> totalsByAccount();
 
     @Query("select j.dealNo as dealNo, j.dc as dc, j.amount as amount from JournalEntryEntity j "
-            + "where j.accountCode = :code and j.currency = :ccy order by j.dealNo, j.lineNo")
-    List<AccountDeal> dealsOf(@Param("code") String code, @Param("ccy") String ccy);
+            + "where j.accountCode = :code and j.currency = :ccy")
+    List<AccountDeal> dealsOf(@Param("code") String code, @Param("ccy") String ccy, Pageable p);
 
     interface AccountTotals {
         String getAccountCode();

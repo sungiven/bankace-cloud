@@ -133,8 +133,9 @@ public class TreasuryQueryController {
 
     @GetMapping("/ledger/accounts/{code}/{ccy}/deals")
     @RequirePermission(module = Module.TREASURY, level = PermissionLevel.VIEW)
-    public List<LedgerQueryService.AccountDealLine> ledgerDeals(@PathVariable String code, @PathVariable String ccy) {
-        return ledger.deals(code, ccy);
+    public List<LedgerQueryService.AccountDealLine> ledgerDeals(@PathVariable String code, @PathVariable String ccy,
+            @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size) {
+        return ledger.deals(code, ccy, page(page, size, Sort.by("dealNo", "lineNo", "id")));
     }
 
     // ---- clearing / limits / contracts ---------------------------------------------------------
