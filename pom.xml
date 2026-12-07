@@ -16,12 +16,19 @@
     <packaging>pom</packaging>
     <name>bankace-cloud</name>
 
+    <!--
+      构建形态按 profile 选择（Maven profile 只能追加模块，故两种形态共有的模块放这里，形态专属的放 profile；
+      treasury/、compliance/、apps/ 聚合 pom 里有同名 profile）：
+        默认（不带 -P，profile all）：全部模块；
+        -Pmonolith     ：共享 + 各 domain/application/infra + apps/bankace-monolith（无 Kafka / Nacos / 网关）；
+        -Pmicroservices：全部模块 + *-infra-kafka + apps/app-* + gateway + common-kafka（不含单体）。
+      注意：命令行显式激活本 pom 的任一 profile（含 -Pe2e）都会关掉 activeByDefault 的 all，
+      所以 e2e profile 也带上 common-kafka 与 gateway，使 -Pe2e 时仍构建全部。
+    -->
     <modules>
         <module>common-core</module>
-        <module>common-kafka</module>
         <module>common-archtest</module>
         <module>treasury-events</module>
-        <module>gateway</module>
         <module>iam</module>
         <module>treasury</module>
         <module>compliance</module>
@@ -120,8 +127,30 @@
 
     <profiles>
         <profile>
+            <id>all</id>
+            <activation>
+                <activeByDefault>true</activeByDefault>
+            </activation>
+            <modules>
+                <module>common-kafka</module>
+                <module>gateway</module>
+            </modules>
+        </profile>
+        <profile>
+            <id>monolith</id>
+        </profile>
+        <profile>
+            <id>microservices</id>
+            <modules>
+                <module>common-kafka</module>
+                <module>gateway</module>
+            </modules>
+        </profile>
+        <profile>
             <id>e2e</id>
             <modules>
+                <module>common-kafka</module>
+                <module>gateway</module>
                 <module>e2e-tests</module>
             </modules>
         </profile>

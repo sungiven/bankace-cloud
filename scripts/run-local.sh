@@ -68,6 +68,10 @@ for s in "${SERVICES[@]}"; do
   if health_up "$port"; then
     echo "    $name 已在 :$port 运行（health UP），跳过"
   elif port_busy "$port"; then
+    if [[ "$port" == 8080 && -f "$LOGS/bankace-monolith.pid" ]] && kill -0 "$(cat "$LOGS/bankace-monolith.pid")" 2>/dev/null; then
+      echo "端口 8080 被单体占用（单体与网关同用 8080）：请先执行 bash scripts/stop-monolith.sh" >&2
+      exit 1
+    fi
     echo "端口 $port 已被占用但 health 非 UP（$name 期望使用该端口），请先释放：" >&2
     ss -ltnp "sport = :$port" >&2 || true
     exit 1
@@ -81,8 +85,8 @@ if (( ${#todo[@]} == 0 )); then
   exit 0
 fi
 
-echo "==> [4/5] 构建 jar（./mvnw -q -DskipTests package）"
-./mvnw -q -DskipTests package
+echo "==> [4/5] 构建 jar（./mvnw -q -Pmicroservices -DskipTests package）"
+./mvnw -q -Pmicroservices -DskipTests package
 
 echo "==> [5/5] 后台启动服务"
 for s in "${todo[@]}"; do

@@ -11,10 +11,33 @@
     <packaging>pom</packaging>
     <name>apps</name>
 
-    <modules>
-        <module>app-iam</module>
-        <module>app-treasury</module>
-        <module>app-compliance</module>
-        <module>bankace-monolith</module>
-    </modules>
+    <!-- 形态 profile 见根 pom：all（默认）构建全部启动模块；monolith 只构建单体；microservices 只构建 app-* -->
+    <profiles>
+        <profile>
+            <id>all</id>
+            <activation>
+                <activeByDefault>true</activeByDefault>
+            </activation>
+            <modules>
+                <module>app-iam</module>
+                <module>app-treasury</module>
+                <module>app-compliance</module>
+                <module>bankace-monolith</module>
+            </modules>
+        </profile>
+        <profile>
+            <id>monolith</id>
+            <modules>
+                <module>bankace-monolith</module>
+            </modules>
+        </profile>
+        <profile>
+            <id>microservices</id>
+            <modules>
+                <module>app-iam</module>
+                <module>app-treasury</module>
+                <module>app-compliance</module>
+            </modules>
+        </profile>
+    </profiles>
 </project>

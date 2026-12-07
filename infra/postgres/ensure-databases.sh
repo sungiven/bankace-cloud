@@ -4,7 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 PSQL=(docker compose -f docker-compose.yml exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -tA)
 
-for svc in iam treasury compliance; do
+# iam / treasury / compliance：微服务形态各自一库；bankace：单体形态单库（bankace_db，三个业务 schema + platform）
+for svc in iam treasury compliance bankace; do
   if [[ "$("${PSQL[@]}" -c "SELECT 1 FROM pg_roles WHERE rolname='$svc'")" != "1" ]]; then
     "${PSQL[@]}" -c "CREATE ROLE $svc LOGIN PASSWORD '$svc'"
     echo "已创建角色 $svc"

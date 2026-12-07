@@ -9,7 +9,7 @@
     </parent>
     <artifactId>treasury-events</artifactId>
     <name>treasury-events</name>
-    <description>Treasury 成交领域事件契约（无 Spring 依赖，生产方/消费方共享）</description>
+    <description>Treasury 成交领域事件契约（运行期无 Spring 依赖（仅 optional 的 Modulith 注解），生产方/消费方共享）</description>
 
     <dependencies>
         <!-- 仅注解（optional、不传递，自身的依赖也全为 optional）：com.bankace.contracts 的 package-info 以

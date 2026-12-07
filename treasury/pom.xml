@@ -11,10 +11,30 @@
     <packaging>pom</packaging>
     <name>treasury</name>
 
+    <!-- 形态 profile 见根 pom：Kafka 适配模块只在 all（默认）与 microservices 中构建 -->
     <modules>
         <module>treasury-domain</module>
         <module>treasury-application</module>
         <module>treasury-infra</module>
-        <module>treasury-infra-kafka</module>
     </modules>
+    <profiles>
+        <profile>
+            <id>all</id>
+            <activation>
+                <activeByDefault>true</activeByDefault>
+            </activation>
+            <modules>
+                <module>treasury-infra-kafka</module>
+            </modules>
+        </profile>
+        <profile>
+            <id>monolith</id>
+        </profile>
+        <profile>
+            <id>microservices</id>
+            <modules>
+                <module>treasury-infra-kafka</module>
+            </modules>
+        </profile>
+    </profiles>
 </project>

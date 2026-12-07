@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # 按 logs/*.pid 停止 run-local.sh 启动的服务（gateway / service-iam / service-treasury / service-compliance）。不动 infra（infra 用 docker compose -f infra/docker-compose.yml down）。
+# 单体（logs/bankace-monolith.pid）不在此列，用 scripts/stop-monolith.sh 停。
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 shopt -s nullglob
-pids=("$ROOT"/logs/*.pid)
+pids=()
+for f in "$ROOT"/logs/*.pid; do
+  [[ "$(basename "$f")" == bankace-monolith.pid ]] || pids+=("$f")
+done
 if (( ${#pids[@]} == 0 )); then
   echo "logs/ 下没有 PID 文件，无服务可停"
   exit 0

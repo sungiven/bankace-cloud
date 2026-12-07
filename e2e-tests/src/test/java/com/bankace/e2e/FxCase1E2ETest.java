@@ -27,7 +27,10 @@ import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
 
 /**
- * FX 案例 1 端到端验收：仅经网关 http://localhost:8080 访问运行中的全栈（scripts/run-local.sh 起）。
+ * FX 案例 1 端到端验收：只经 http://localhost:8080 访问运行中的栈——微服务形态为网关（scripts/run-local.sh 起），
+ * 单体形态为 bankace-monolith（scripts/run-monolith.sh 起），两者对外路径相同。
+ * 系统属性 {@code e2e.kafka}（默认空串）：非空时（微服务形态，如 {@code -De2e.kafka=localhost:9092}）在批准前订阅
+ * 成交主题并断言收到 DealBooked（第 7 步）；为空时（单体形态没有 Kafka）直接批准、跳过第 7 步，其余断言不变。
  * 读取批准前后的限额 / 头寸 / Nostro / 合同，断言增量，保证在同一开发库上可重复运行；
  * 绝对值精确断言由 treasury-infra 的 DealBookingIT 在全新库中覆盖。
  * 合同 SVC-2026-331 容量 2,000,000 USD，连续运行前用 scripts/reset-treasury-data.sh 恢复种子值。
@@ -35,7 +38,7 @@ import org.junit.jupiter.api.Test;
  */
 class FxCase1E2ETest {
     static final String GATEWAY = System.getProperty("e2e.gateway", "http://localhost:8080");
-    static final String KAFKA = System.getProperty("e2e.kafka", "localhost:9092");
+    static final String KAFKA = System.getProperty("e2e.kafka", "");
     static final String TOPIC = "bankace.treasury.deal.v1";
     static final String PASSWORD = "Bankace@2026";
     static final ObjectMapper JSON = new ObjectMapper();
@@ -185,14 +188,18 @@ class FxCase1E2ETest {
         assertThat(dealNo).isNotBlank();
         assertThat(deal.path("status").asText()).isEqualTo("PENDING_REVIEW");
 
-        // 3. 复核 liuyang 登录；记录批准前快照；Kafka 订阅定位到末尾后再批准
+        // 3. 复核 liuyang 登录；记录批准前快照；配置了 e2e.kafka 时 Kafka 订阅定位到末尾后再批准，否则直接批准
         String checker = login("liuyang");
         Snapshot before = snapshot(checker);
         JsonNode approved;
-        ConsumerRecord<String, String> booked;
-        try (KafkaConsumer<String, String> consumer = subscribeAtEnd()) {
+        ConsumerRecord<String, String> booked = null;
+        if (KAFKA.isBlank()) {
             approved = ok("POST", "/api/treasury/deals/" + dealNo + "/approve", checker, Map.of("comment", "同意"), 200);
-            booked = awaitDealBooked(consumer, dealNo);
+        } else {
+            try (KafkaConsumer<String, String> consumer = subscribeAtEnd()) {
+                approved = ok("POST", "/api/treasury/deals/" + dealNo + "/approve", checker, Map.of("comment", "同意"), 200);
+                booked = awaitDealBooked(consumer, dealNo);
+            }
         }
         assertThat(approved.path("dealNo").asText()).isEqualTo(dealNo);
         assertThat(approved.path("journalLines").asInt()).isEqualTo(5);
@@ -228,11 +235,13 @@ class FxCase1E2ETest {
         assertThat(mts.get(0).path("body").asText())
                 .contains(":32B:USD1085400,", ":33B:EUR1000000,", ":36:1,0854", ":87A:CITIUS33");
 
-        // 7. Kafka：30s 内收到 key=dealNo、eventType=DealBooked
-        assertThat(booked).as("30s 内收到 DealBooked key=" + dealNo).isNotNull();
-        JsonNode event = JSON.readTree(booked.value());
-        assertThat(event.path("eventType").asText()).isEqualTo("DealBooked");
-        assertThat(event.path("aggregateId").asText()).isEqualTo(dealNo);
+        // 7. Kafka（仅 e2e.kafka 非空）：30s 内收到 key=dealNo、eventType=DealBooked
+        if (!KAFKA.isBlank()) {
+            assertThat(booked).as("30s 内收到 DealBooked key=" + dealNo).isNotNull();
+            JsonNode event = JSON.readTree(booked.value());
+            assertThat(event.path("eventType").asText()).isEqualTo("DealBooked");
+            assertThat(event.path("aggregateId").asText()).isEqualTo(dealNo);
+        }
 
         // 8. 合规：30s 内出现本笔成交的 R-LARGE 告警（OPEN，对手 CITI_FX，USD 等值 1,085,000）
         //    开发库中有大量历史 CITI_FX R-LARGE 告警，故按 sourceRef=dealNo 定位

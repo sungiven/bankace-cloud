@@ -9,8 +9,9 @@
         <version>0.1.0-SNAPSHOT</version>
     </parent>
 
-    <!-- 端到端验收：只经网关 http://localhost:8080 访问运行中的全栈。
-         仅在 profile e2e 中启用：./mvnw -Pe2e -pl e2e-tests -am test（需先 scripts/run-local.sh）。 -->
+    <!-- 端到端验收：只经 http://localhost:8080 访问运行中的栈（微服务形态的网关或单体）。仅在 profile e2e 中启用：
+           微服务：./mvnw -Pe2e -pl e2e-tests -am test -De2e.kafka=localhost:9092（需先 scripts/run-local.sh）
+           单体：  ./mvnw -Pe2e -pl e2e-tests -am test（需先 scripts/run-monolith.sh；e2e.kafka 为空，跳过 Kafka 断言） -->
     <artifactId>e2e-tests</artifactId>
     <name>e2e-tests</name>
 
