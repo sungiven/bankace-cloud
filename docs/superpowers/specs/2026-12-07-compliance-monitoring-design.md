@@ -78,6 +78,7 @@ Treasury 批准 → Outbox → Kafka bankace.treasury.deal.v1 (DealBooked)
 - `EventEnvelope<T>` 反序列化：按信封 `eventType` 分派到 payload 类型；不认识的 `eventType` **跳过并确认**（同一主题上有 DealSubmitted / DealRejected，合规本步只处理 DealBooked）。
 - 幂等：处理函数在一个本地事务内调用 `IdempotentHandler.handleOnce(consumer, eventId, ...)`，`consumer = "compliance-monitor"`；重复事件直接跳过。
 - 错误处理：Spring Kafka `DefaultErrorHandler`，指数退避重试（实施可定次数，建议 1s 起、最多约 1 分钟内若干次），耗尽后转死信主题 `<原主题>.<consumer>.DLT`（即 `bankace.treasury.deal.v1.compliance-monitor.DLT`）。反序列化失败（毒消息）**不重试**直接进死信。
+- **基础设施故障不进死信**（最终审查后补充，裁决 Y）：异常因果链上出现数据库连接 / 事务获取失败、`TransientDataAccessException`（含锁超时、乐观锁冲突）、Redis 连接失败、`ConnectException`、`SQLTransientException` 时，按指数退避**无限重试**（单次间隔上限 `bankace.consumer.infra-backoff.max-interval`，默认 60s），宁可阻塞分区也不丢合规覆盖；每次重试打 WARN，消费积压（lag）即告警信号。只有业务 / 数据异常走"有限重试后进死信"。
 - traceId：消费前把 Kafka 头 `traceId`（或信封 traceId）放进 MDC `requestId`，处理完清除，使日志与网关请求串起来。
 - 以上做成 `common-core` 的自动配置，按 `bankace.consumer.enabled` 开关，后续服务直接复用。
 
@@ -87,6 +88,7 @@ Treasury 批准 → Outbox → Kafka bankace.treasury.deal.v1 (DealBooked)
 |---|---|---|
 | `monitored_txn` | 监控流水：每笔被监控的成交一行 | `source_ref`（dealNo，唯一）、`source_type`（FX_DEAL）、`subject_code`（对手代码）、`trade_date`、`product`、`side`、`pair`、`notional`、`notional_ccy`、`usd_amount`、`value_date`、`event_id`、`received_at` |
 | `monitoring_rule` | 规则配置 | `code`（主键）、`name`、`category`、`action`（ALERT / RECORD_ONLY）、`severity`、`enabled`、`params`（JSONB）、`updated_by`、`updated_at`、`@Version` |
+| `monitoring_rule_change` | 规则变更历史（裁决 AA） | `rule_code`、`old_enabled`、`old_params`、`new_enabled`、`new_params`、`actor_id`、`actor_name`、`at`；每次 PUT 同事务写一行 |
 | `rule_hit` | 规则命中记录（含仅记录类） | `txn_id`、`rule_code`、`hit_at`、`details`（JSONB，命中时的计算值与阈值快照）；唯一 `(txn_id, rule_code)` |
 | `alert` | 告警 | `alert_no`（`ALT-{年}-{序号}`）、`rule_code`、`subject_code`、`severity`、`status`、`total_usd_amount`、`txn_count`、`assignee_id`、`assignee_name`、`disposition`、`created_at`、`updated_at`、`@Version` |
 | `alert_txn` | 告警 ↔ 流水关联 | 唯一 `(alert_id, txn_id)` |
@@ -106,6 +108,7 @@ Treasury 批准 → Outbox → Kafka bankace.treasury.deal.v1 (DealBooked)
 
 - 规则逐条评估，一笔可命中多条。停用的规则不评估。
 - 规则参数修改只影响之后到达的事件。
+- **参数取值范围**（裁决 Z）：`windowDays ∈ [1, 366]`，`minCount ∈ [1, 10000]`，金额类（`threshold`、`lower`、`upper`、`multiple`）> 0 且 ≤ 1,000,000,000,000；越界 → 400 `CMP-4001`。
 - **归并**（防告警风暴）：
   - R-LARGE：每笔成交一条告警。
   - R-STRUCT / R-FREQ：同一 `(rule, subject)` 已有 OPEN 或 IN_PROGRESS 告警时，不新建，把新流水挂到该告警（`alert_txn` + `ATTACH_TXN` 审计，更新笔数与金额）。否则新建告警，挂上触发窗口内的符合条件流水，但**跳过已挂在同规则同主体任一告警上的流水**（已处置过的不重复提报）；当前笔总是挂上。已 CLOSED / ESCALATED 后再触发即走"新建"分支。
@@ -142,8 +145,9 @@ OPEN ──受理(ACCEPT)──▶ IN_PROGRESS ──关闭(CLOSE)──▶ CLOS
 | POST | `/alerts/{alertNo}/close` | APPROVE | `{disposition, comment}` |
 | POST | `/alerts/{alertNo}/escalate` | APPROVE | `{comment}` |
 | GET | `/monitored-transactions?subject=&sourceRef=&page=&size=` | VIEW | 含每笔命中的规则 |
-| GET | `/rules` | VIEW | |
-| PUT | `/rules/{code}` | APPROVE | `{enabled, params}`；校验参数键与取值；记 `updated_by` |
+| GET | `/rules` | VIEW | 含 `version` |
+| PUT | `/rules/{code}` | APPROVE | `{enabled, params, version?}`；校验参数键与取值；记 `updated_by`（显示名）并写变更历史；带 `version` 且与当前不一致 → 409 `CMP-4092`（不带则后写覆盖） |
+| GET | `/rules/{code}/changes` | VIEW | 变更历史，新的在前；规则不存在 → 404 `CMP-4042` |
 
 ### 5.7 接入与配置
 
