@@ -7,6 +7,9 @@ spring:
     password: iam
 bankace:
   iam:
+    # 仅开发：为无密码哈希的种子用户设置初始密码（DevPasswordInitializer，默认关闭）
+    dev-password-init:
+      enabled: true
     initial-password: Bankace@2026
     jwt:
       key-id: bankace-dev-1

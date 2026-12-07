@@ -83,4 +83,5 @@ chenming 询价/提交 FX 案例 1（EUR/USD 买 1,000,000 EUR、2 pips、Citi F
 
 service-iam 种子用户（chenming / liuyang / lina / zhaomin / demo_biz；zhouli 为停用账号）的初始密码由
 `infra/nacos/config/service-iam.yaml` 的 `bankace.iam.initial-password` 注入（开发值 `Bankace@2026`），
-种子迁移中只存空哈希，由 `DevPasswordInitializer` 在启动时写入 BCrypt 哈希。
+种子迁移中只存空哈希，由 `DevPasswordInitializer` 在启动时写入 BCrypt 哈希；该初始化器须显式开启
+`bankace.iam.dev-password-init.enabled=true`（默认关闭，开发 Nacos 配置已开启，生产不得开启）。

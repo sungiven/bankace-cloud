@@ -16,6 +16,9 @@ spring:
       ddl-auto: validate
 
 bankace:
+  iam:
+    dev-password-init:
+      enabled: true
   outbox:
     enabled: false
   security:
