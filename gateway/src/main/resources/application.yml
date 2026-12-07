@@ -58,6 +58,16 @@ spring:
                   args:
                     name: treasury
                     fallbackUri: forward:/fallback/treasury
+            - id: compliance
+              uri: ${bankace.gateway.compliance-uri:lb://service-compliance}
+              predicates:
+                - Path=/api/compliance/**
+              filters:
+                - StripPrefix=2
+                - name: CircuitBreaker
+                  args:
+                    name: compliance
+                    fallbackUri: forward:/fallback/compliance
 
 management:
   endpoints:

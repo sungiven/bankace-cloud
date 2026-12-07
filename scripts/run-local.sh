@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 一键起本地全栈（幂等）：infra(--wait) → JWT 密钥(若无) → 导入 Nacos 配置 → 构建 jar → 后台启动
-# service-iam(8081) / service-treasury(8082) / gateway(8080) → 轮询 /actuator/health 至 UP。
+# 一键起本地全栈（幂等）：infra(--wait) → 补齐数据库 → JWT 密钥(若无) → 导入 Nacos 配置 → 构建 jar → 后台启动
+# service-iam(8081) / service-treasury(8082) / service-compliance(8083) / gateway(8080) → 轮询 /actuator/health 至 UP。
 # 已经 UP 的服务跳过启动。日志 logs/<svc>.log，PID logs/<svc>.pid；停止用 scripts/stop-local.sh。
 # 需要 docker 权限：当前 shell 不在 docker 组时用 `sg docker -c 'bash scripts/run-local.sh'`。
 set -euo pipefail
@@ -16,14 +16,16 @@ if [[ -n "${JAVA_HOME:-}" ]]; then
   export PATH="$JAVA_HOME/bin:$PATH"
 fi
 
-# 启动顺序：IAM 先起（网关与 treasury 校验令牌要拉 IAM 的 JWKS）
-SERVICES=(service-iam:8081 service-treasury:8082 gateway:8080)
+# 启动顺序：IAM 先起（网关与各服务校验令牌要拉 IAM 的 JWKS）；网关最后
+SERVICES=(service-iam:8081 service-treasury:8082 service-compliance:8083 gateway:8080)
 
 health_up() { curl -sf --max-time 3 "http://localhost:$1/actuator/health" 2>/dev/null | grep -q '"status":"UP"'; }
 port_busy() { ss -ltn "sport = :$1" 2>/dev/null | grep -q LISTEN; }
 
 echo "==> [1/5] 启动 infra（docker compose --wait）"
 docker compose -f infra/docker-compose.yml up -d --wait
+# 已有数据卷时 init 脚本不会再执行：幂等补齐新增服务的角色与库（如 compliance_db）
+bash infra/postgres/ensure-databases.sh
 
 echo "==> [2/5] 生成 JWT 密钥（已存在则跳过）"
 bash infra/keys/gen-jwt-keys.sh
@@ -46,7 +48,7 @@ for s in "${SERVICES[@]}"; do
 done
 
 if (( ${#todo[@]} == 0 )); then
-  echo "==> 三个服务均已 UP：网关 http://localhost:8080"
+  echo "==> 全部服务均已 UP：网关 http://localhost:8080"
   exit 0
 fi
 

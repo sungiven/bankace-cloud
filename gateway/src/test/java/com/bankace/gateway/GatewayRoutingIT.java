@@ -38,6 +38,7 @@ class GatewayRoutingIT {
     static final TestJwtSupport JWT = TestJwtSupport.start();
     static final MockWebServer IAM = new MockWebServer();
     static final MockWebServer TREASURY = new MockWebServer();
+    static final MockWebServer COMPLIANCE = new MockWebServer();
     static final GenericContainer<?> REDIS =
             new GenericContainer<>(DockerImageName.parse("redis:7")).withExposedPorts(6379);
 
@@ -49,9 +50,11 @@ class GatewayRoutingIT {
         };
         IAM.setDispatcher(ok);
         TREASURY.setDispatcher(ok);
+        COMPLIANCE.setDispatcher(ok);
         try {
             IAM.start();
             TREASURY.start();
+            COMPLIANCE.start();
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
@@ -61,6 +64,7 @@ class GatewayRoutingIT {
     @AfterAll
     static void stop() throws Exception {
         IAM.shutdown();
+        COMPLIANCE.shutdown();
         REDIS.stop();
         JWT.close();
     }
@@ -70,6 +74,7 @@ class GatewayRoutingIT {
         r.add("bankace.security.jwk-set-uri", JWT::jwksUri);
         r.add("bankace.gateway.iam-uri", () -> "http://localhost:" + IAM.getPort());
         r.add("bankace.gateway.treasury-uri", () -> "http://localhost:" + TREASURY.getPort());
+        r.add("bankace.gateway.compliance-uri", () -> "http://localhost:" + COMPLIANCE.getPort());
         r.add("bankace.gateway.cors.allowed-origins", () -> "http://allowed.example");
         r.add("spring.data.redis.host", REDIS::getHost);
         r.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
@@ -136,6 +141,19 @@ class GatewayRoutingIT {
                 .expectHeader().valueEquals("X-Request-Id", "rid-123");
         RecordedRequest req = TREASURY.takeRequest(5, TimeUnit.SECONDS);
         assertThat(req.getHeader("X-Request-Id")).isEqualTo("rid-123");
+    }
+
+    @Test @Order(8)
+    void complianceRouteStripsPrefix() throws Exception {
+        String t = JWT.token("u2", "zhaomin", List.of("COMPLIANCE_OFFICER"), Map.of("COMPLIANCE", "APPROVE"));
+        web.get().uri("/api/compliance/alerts?status=OPEN").header(HttpHeaders.AUTHORIZATION, "Bearer " + t)
+                .exchange()
+                .expectStatus().isOk();
+        RecordedRequest req = COMPLIANCE.takeRequest(5, TimeUnit.SECONDS);
+        assertThat(req).isNotNull();
+        assertThat(req.getPath()).isEqualTo("/alerts?status=OPEN");
+        assertThat(req.getHeader("Authorization")).isEqualTo("Bearer " + t);
+        assertThat(req.getHeader("X-Request-Id")).isNotBlank();
     }
 
     @Test @Order(4)

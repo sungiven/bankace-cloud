@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Test;
  * 读取批准前后的限额 / 头寸 / Nostro / 合同，断言增量，保证在同一开发库上可重复运行；
  * 绝对值精确断言由 service-treasury 的 DealBookingIT 在全新库中覆盖。
  * 合同 SVC-2026-331 容量 2,000,000 USD，连续运行前用 scripts/reset-treasury-data.sh 恢复种子值。
+ * 成交入账后再验合规链路：DealBooked → service-compliance 生成 R-LARGE 告警 → zhaomin 受理 / 关闭；无权限用户 403。
  */
 class FxCase1E2ETest {
     static final String GATEWAY = System.getProperty("e2e.gateway", "http://localhost:8080");
@@ -133,6 +134,23 @@ class FxCase1E2ETest {
         return null;
     }
 
+    // ---- Compliance helpers --------------------------------------------------------------------
+
+    /** 轮询 30s：按 sourceRef 定位本笔成交的 OPEN R-LARGE 告警，返回 alertNo；超时返回 null。 */
+    String awaitLargeAlert(String token, String dealNo) throws Exception {
+        String path = "/api/compliance/alerts?subject=CITI_FX&rule=R-LARGE&status=OPEN&sourceRef=" + dealNo;
+        long deadline = System.currentTimeMillis() + 30_000;
+        while (System.currentTimeMillis() < deadline) {
+            JsonNode list = ok("GET", path, token, null, 200);
+            if (list.size() > 0) {
+                assertThat(list).as("同一笔成交只应有一条 R-LARGE 告警").hasSize(1);
+                return list.get(0).path("alertNo").asText();
+            }
+            Thread.sleep(500);
+        }
+        return null;
+    }
+
     // ---- test ----------------------------------------------------------------------------------
 
     @Test
@@ -216,7 +234,39 @@ class FxCase1E2ETest {
         assertThat(event.path("eventType").asText()).isEqualTo("DealBooked");
         assertThat(event.path("aggregateId").asText()).isEqualTo(dealNo);
 
-        // 8. 经办登出后同一令牌访问 → 401
+        // 8. 合规：30s 内出现本笔成交的 R-LARGE 告警（OPEN，对手 CITI_FX，USD 等值 1,085,000）
+        //    开发库中有大量历史 CITI_FX R-LARGE 告警，故按 sourceRef=dealNo 定位
+        String officer = login("zhaomin");
+        String alertNo = awaitLargeAlert(officer, dealNo);
+        assertThat(alertNo).as("30s 内出现 sourceRef=" + dealNo + " 的 OPEN R-LARGE 告警").isNotNull();
+        JsonNode alert = ok("GET", "/api/compliance/alerts/" + alertNo, officer, null, 200);
+        assertThat(alert.path("ruleCode").asText()).isEqualTo("R-LARGE");
+        assertThat(alert.path("subjectCode").asText()).isEqualTo("CITI_FX");
+        assertThat(alert.path("status").asText()).isEqualTo("OPEN");
+        assertThat(alert.path("totalUsdAmount").decimalValue()).isEqualByComparingTo("1085000");
+        List<String> alertRefs = new ArrayList<>();
+        for (JsonNode t : alert.path("txns")) alertRefs.add(t.path("sourceRef").asText());
+        assertThat(alertRefs).containsExactly(dealNo);
+
+        JsonNode monitored = ok("GET", "/api/compliance/monitored-transactions?sourceRef=" + dealNo, officer, null,
+                200);
+        assertThat(monitored).hasSize(1);
+        List<String> hits = new ArrayList<>();
+        for (JsonNode h : monitored.get(0).path("hits")) hits.add(h.asText());
+        assertThat(hits).contains("R-LARGE", "R-ROUND");
+
+        //    zhaomin 受理 → 关闭（FALSE_POSITIVE）→ 详情 CLOSED
+        ok("POST", "/api/compliance/alerts/" + alertNo + "/accept", officer, null, 200);
+        ok("POST", "/api/compliance/alerts/" + alertNo + "/close", officer,
+                Map.of("disposition", "FALSE_POSITIVE", "comment", "e2e：案例 1 正常客盘交易"), 200);
+        JsonNode closed = ok("GET", "/api/compliance/alerts/" + alertNo, officer, null, 200);
+        assertThat(closed.path("status").asText()).isEqualTo("CLOSED");
+        assertThat(closed.path("disposition").asText()).isEqualTo("FALSE_POSITIVE");
+
+        //    经办 chenming 无合规权限 → 403
+        assertThat(call("GET", "/api/compliance/alerts", maker, null).status()).isEqualTo(403);
+
+        // 9. 经办登出后同一令牌访问 → 401
         ok("GET", "/api/treasury/deals", maker, null, 200);
         Resp logout = call("POST", "/api/iam/auth/logout", maker, null);
         assertThat(logout.status()).as("登出 → " + logout.raw()).isIn(200, 204);

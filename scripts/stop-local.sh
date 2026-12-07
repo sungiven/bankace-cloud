@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 按 logs/*.pid 停止 run-local.sh 启动的服务。不动 infra（infra 用 docker compose -f infra/docker-compose.yml down）。
+# 按 logs/*.pid 停止 run-local.sh 启动的服务（gateway / service-iam / service-treasury / service-compliance）。不动 infra（infra 用 docker compose -f infra/docker-compose.yml down）。
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 shopt -s nullglob
