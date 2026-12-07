@@ -27,8 +27,9 @@ public class IncompletePublicationResubmitter {
         this.olderThan = olderThan;
     }
 
-    @Scheduled(fixedDelayString = "${bankace.events.resubmit-interval:30s}",
-            initialDelayString = "${bankace.events.resubmit-interval:30s}")
+    /** 调度周期默认即 resubmit-interval；{@code bankace.events.resubmit-period} 仅供测试单独拉长周期。 */
+    @Scheduled(fixedDelayString = "${bankace.events.resubmit-period:${bankace.events.resubmit-interval:30s}}",
+            initialDelayString = "${bankace.events.resubmit-period:${bankace.events.resubmit-interval:30s}}")
     void scheduled() {
         try {
             resubmit();

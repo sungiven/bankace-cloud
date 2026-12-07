@@ -83,6 +83,8 @@ class MonolithIT {
         r.add("server.port", () -> PORT);
         // 重投任务只投早于该间隔的未完成发布；缩短以免测试等待 30s
         r.add("bankace.events.resubmit-interval", () -> "2s");
+        // 调度周期单独拉长：补投只由用例显式调用 resubmit() 触发
+        r.add("bankace.events.resubmit-period", () -> "1h");
     }
 
     @Autowired TestRestTemplate rest;
@@ -216,6 +218,20 @@ class MonolithIT {
         assertThat(get("/actuator/health", null).status()).isEqualTo(200);
     }
 
+    /** 单体无网关：客户端自带的 X-Real-IP 必须被直连对端地址覆盖（同网关 RealIpGlobalFilter），登录日志不得记伪造值。 */
+    @Test
+    void forgedRealIpIsOverwrittenWithPeerAddress() {
+        HttpHeaders h = new HttpHeaders();
+        h.setContentType(MediaType.APPLICATION_JSON);
+        h.set("X-Real-IP", "6.6.6.6");
+        ResponseEntity<String> r = rest.exchange("/api/iam/auth/login", HttpMethod.POST,
+                new HttpEntity<>(creds("chenming"), h), String.class);
+        assertThat(r.getStatusCode().value()).isEqualTo(200);
+        String ip = jdbc.queryForObject("SELECT ip FROM iam.iam_login_log WHERE username = 'chenming' "
+                + "ORDER BY id DESC LIMIT 1", String.class);
+        assertThat(ip).isNotEqualTo("6.6.6.6").isIn("127.0.0.1", "0:0:0:0:0:0:0:1");
+    }
+
     @Test
     void dealBookedRaisesComplianceAlertInProcess() {
         String dealNo = submitCase1();
@@ -247,6 +263,8 @@ class MonolithIT {
 
         // 只重投早于间隔（测试 2s）的发布：等过间隔再触发
         await().pollDelay(2500, java.util.concurrent.TimeUnit.MILLISECONDS).atMost(5, SECONDS).until(() -> true);
+        assertThat(ingestCalls()).as("补投前只投递过一次").isEqualTo(1);
+        assertThat(alerts("sourceRef=" + dealNo)).isEmpty();
         resubmitter.resubmit();
         await().atMost(30, SECONDS).untilAsserted(() -> assertThat(alerts("sourceRef=" + dealNo)).hasSize(1));
         await().atMost(5, SECONDS).untilAsserted(() -> assertThat(incompletePublications(dealNo)).isZero());
