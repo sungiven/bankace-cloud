@@ -25,7 +25,12 @@ class FrequencyRuleTest {
     @Test void twentiethTxnSameDayHits() {
         RuleResult r = evalSameDay(20, 0).orElseThrow();
         assertThat(r.code()).isEqualTo(RuleCode.FREQ);
-        assertThat(r.involved()).hasSize(1);
+        assertThat(r.involved()).hasSize(20);
+    }
+
+    @Test void involvedIsAllSameDayTxnsOnly() {
+        RuleResult r = evalSameDay(21, 5).orElseThrow();
+        assertThat(r.involved()).hasSize(21).allMatch(t -> t.tradeDate().equals(day(3)));
     }
 
     @Test void nineteenMisses() { assertThat(evalSameDay(19, 0)).isEmpty(); }

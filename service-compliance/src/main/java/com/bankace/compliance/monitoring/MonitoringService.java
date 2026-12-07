@@ -37,6 +37,8 @@ public class MonitoringService {
     public static final String CONSUMER = "compliance-monitor";
     /** tradeDate 缺失（旧事件）时，approvedAt 按此时区换算成交日。 */
     static final ZoneId TRADE_ZONE = ZoneId.of("Asia/Almaty");
+    /** advisory 锁命名空间（两参数形式的第一个 key）：合规监控主体串行。0x434D5031 = "CMP1"。 */
+    static final int SUBJECT_LOCK_NAMESPACE = 0x434D5031;
     private static final Logger log = LoggerFactory.getLogger(MonitoringService.class);
 
     private final IdempotentHandler idempotent;
@@ -91,7 +93,8 @@ public class MonitoringService {
     private void process(EventEnvelope<DealBooked> env, DealBooked d, LocalDate tradeDate) {
         String subject = d.counterpartyCode();
         // 同一主体串行：事务级 advisory 锁，提交/回滚时自动释放
-        jdbc.query("SELECT pg_advisory_xact_lock(hashtext('cmp:' || CAST(? AS text)))", rs -> null, subject);
+        jdbc.query("SELECT pg_advisory_xact_lock(?, hashtext(CAST(? AS text)))", rs -> null,
+                SUBJECT_LOCK_NAMESPACE, subject);
 
         if (txns.existsBySourceRef(d.dealNo())) {
             // 同一成交以不同 eventId 重发：业务键已登记，不重复计数

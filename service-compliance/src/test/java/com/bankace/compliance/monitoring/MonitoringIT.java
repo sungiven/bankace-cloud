@@ -259,13 +259,18 @@ class MonitoringIT extends AbstractComplianceIT {
         String subject = subject();
         updateParams("R-FREQ", Map.of("minCount", 2));
         try {
-            sendBooked(subject, "1000", "1000");
+            String first = sendBooked(subject, "1000", "1000");
             String second = sendBooked(subject, "2000", "2000");
             awaitTxns(subject, 2);
             List<Map<String, Object>> freq = alerts(subject, "R-FREQ");
             assertThat(freq).hasSize(1);
-            assertThat(freq.get(0).get("txn_count")).isEqualTo(1);
-            assertThat(attachedRefs(((Number) freq.get(0).get("id")).longValue())).containsExactly(second);
+            // 新告警挂上触发窗口（同一 tradeDate）内的全部流水
+            assertThat(freq.get(0).get("txn_count")).isEqualTo(2);
+            assertThat((BigDecimal) freq.get(0).get("total_usd_amount")).isEqualByComparingTo("3000");
+            assertThat(attachedRefs(((Number) freq.get(0).get("id")).longValue()))
+                    .containsExactlyInAnyOrder(first, second);
+            assertThat(hits(first, "R-FREQ")).isEqualTo(1);
+            assertThat(hits(second, "R-FREQ")).isEqualTo(1);
         } finally {
             updateParams("R-FREQ", Map.of("minCount", 20));
         }
