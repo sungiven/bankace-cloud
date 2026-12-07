@@ -183,12 +183,14 @@ class DealBookingIT extends AbstractTreasuryIT {
                 + "AND topic = 'bankace.treasury.deal.v1'", no)).isEqualTo(1);
         Map<String, Object> p = jdbc.queryForMap("SELECT payload->'payload'->>'journalLines' AS jl, "
                 + "payload->'payload'->>'mt300Ref' AS ref, payload->'payload'->>'checkerId' AS checker, "
-                + "payload->'payload'->>'contractNo' AS contract FROM outbox_event "
+                + "payload->'payload'->>'contractNo' AS contract, payload->'payload'->>'tradeDate' AS td "
+                + "FROM outbox_event "
                 + "WHERE msg_key = ? AND event_type = 'DealBooked'", no);
         assertThat(p.get("jl")).isEqualTo("5");
         assertThat(p.get("ref")).isEqualTo("MT300-" + no);
         assertThat(p.get("checker")).isEqualTo("U-liuyang");
         assertThat(p.get("contract")).isEqualTo("SVC-2026-331");
+        assertThat(p.get("td")).isEqualTo("2026-11-11");
     }
 
     @Test

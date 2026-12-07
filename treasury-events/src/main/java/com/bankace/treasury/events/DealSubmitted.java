@@ -1,0 +1,6 @@
+package com.bankace.treasury.events;
+
+import java.math.BigDecimal;
+
+public record DealSubmitted(String dealNo, String pair, DealSide side, BigDecimal notional, BigDecimal clientRate,
+        String counterpartyCode, String makerId) {}
