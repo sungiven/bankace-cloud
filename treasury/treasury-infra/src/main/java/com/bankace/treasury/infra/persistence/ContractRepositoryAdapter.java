@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 用途合同与合同—成交关联的 JPA 实现。{@link #save} 改写持久化上下文中（已加锁）的实体，提交时落库；
@@ -38,6 +40,7 @@ class ContractRepositoryAdapter implements ContractRepository, ContractDealLinkR
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public void save(PurposeContract contract) {
         contracts.findById(contract.contractNo())
                 .orElseThrow(() -> new IllegalStateException("合同不存在: " + contract.contractNo()))

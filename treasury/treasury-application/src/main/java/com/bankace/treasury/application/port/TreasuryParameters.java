@@ -13,4 +13,7 @@ public interface TreasuryParameters {
 
     /** 购汇合同触发阈值（USD 等值，严格大于才触发）。 */
     BigDecimal contractThresholdUsd();
+
+    /** 本行 BIC（MT300 的 :82A: 与报头）。 */
+    String ownBic();
 }

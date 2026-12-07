@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** 限额线与占用流水的 JPA 实现；{@link #save(LimitLine)} 改写持久化上下文中（已加锁）的实体，提交时落库。 */
 @Repository
@@ -37,6 +39,7 @@ class LimitRepositoryAdapter implements LimitRepository, LimitUsageRepository {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public void save(LimitLine line) {
         lines.findById(line.id())
                 .orElseThrow(() -> new IllegalStateException("限额线不存在: " + line.id()))

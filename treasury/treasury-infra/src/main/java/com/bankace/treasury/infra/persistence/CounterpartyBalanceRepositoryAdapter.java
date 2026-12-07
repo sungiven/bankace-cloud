@@ -4,6 +4,8 @@ import com.bankace.treasury.application.port.CounterpartyBalanceRepository;
 import com.bankace.treasury.domain.refdata.CounterpartyBalance;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 对手结算余额的 JPA 实现。{@link #save} 改写持久化上下文中（已加锁）的实体，由事务提交时脏检查落库，
@@ -33,6 +35,7 @@ class CounterpartyBalanceRepositoryAdapter implements CounterpartyBalanceReposit
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public void save(CounterpartyBalance balance) {
         jpa.findById(new CounterpartyBalanceEntity.Key(balance.counterpartyCode(), balance.currency()))
                 .orElseThrow(() -> new IllegalStateException(

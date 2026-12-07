@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Nostro 账户的 JPA 实现；{@link #save} 改写持久化上下文中（已加锁）的实体，提交时落库。 */
 @Repository
@@ -27,6 +29,7 @@ class NostroAccountRepositoryAdapter implements NostroAccountRepository {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public void save(NostroAccount account) {
         jpa.findById(account.currency())
                 .orElseThrow(() -> new IllegalStateException("Nostro 账户未配置: " + account.currency()))

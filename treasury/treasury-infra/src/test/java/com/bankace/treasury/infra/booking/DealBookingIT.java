@@ -6,7 +6,7 @@ import static org.mockito.Mockito.doThrow;
 
 import com.bankace.treasury.AbstractTreasuryIT;
 import com.bankace.treasury.SeedReset;
-import com.bankace.treasury.infra.clearing.Mt300Builder;
+import com.bankace.treasury.domain.clearing.Mt300Builder;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
