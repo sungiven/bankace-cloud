@@ -1,0 +1,42 @@
+# 测试配置：复制自 apps/app-compliance 的 application.yml，去掉 Nacos 配置导入。
+spring:
+  application:
+    name: service-compliance
+  flyway:
+    enabled: false   # 由 bankace.flyway.modules 按模块迁移（common-core ModuleMigrations）
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      # 同 treasury：实际生效的是 Hikari 连接初始化的会话级 lock_timeout（两处保持一致）
+      jakarta.persistence.lock.timeout: 3000
+  datasource:
+    hikari:
+      connection-init-sql: SET lock_timeout = '3s'
+  kafka:
+    consumer:
+      group-id: compliance-monitor
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+server:
+  port: 8083
+
+bankace:
+  flyway:
+    modules:
+      - name: compliance
+        schema: compliance
+        # 不含 db/kafka/outbox：compliance 不发布领域事件（bankace.outbox.enabled=false）
+        locations: [classpath:db/compliance, classpath:db/common/processed]
+  idempotency:
+    schemas: { compliance-monitor: compliance }   # 消费者名 → schema
+  outbox:
+    enabled: false
+  consumer:
+    enabled: true
+  security:
+    public-paths:
+      - /actuator/health/**

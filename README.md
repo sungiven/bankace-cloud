@@ -9,6 +9,14 @@ BankAce 银行智能应用平台的 **Spring Cloud 微服务实现**（Java 21 /
 - `CLAUDE.md` — 项目级开发约定（技术栈、端口、构建、工程骨架）
 - `KICKOFF.md` — 新会话起手说明与第一条消息模板
 
+## 模块结构（四层骨架）
+每个业务服务拆成四层 Maven 模块（依赖方向 domain ← application ← infra ← infra-kafka），启动模块集中在 `apps/`：
+- `iam/iam-{domain,application,infra}`、`treasury/treasury-{domain,application,infra,infra-kafka}`、`compliance/compliance-{domain,application,infra,infra-kafka}`；
+  包名 `com.bankace.<svc>.{domain,application,infra}`（Kafka 适配 `infra.kafka`）。当前代码整体先放 `*-infra`，domain / application 为空壳，后续任务逐步迁入。
+- `apps/app-{iam,treasury,compliance}`：Spring Boot 启动模块（主类 `com.bankace.<svc>.<Svc>Application`、`application.yml`、Nacos 依赖）；
+  jar 为 `apps/app-<svc>/target/app-<svc>-0.1.0-SNAPSHOT.jar`，`spring.application.name` 仍为 `service-<svc>`。
+- 共享：`common-core`、`common-kafka`、`treasury-events`；入口 `gateway`；端到端 `e2e-tests`。
+
 ## 快速开始
 落地从最小闭环起步：`infra + common-core + gateway + service-iam + service-treasury`（新会话起手见 `KICKOFF.md`），
 随后接入 `service-compliance`（合规交易监控：订阅成交事件、规则评估、预警处置）。
@@ -24,7 +32,7 @@ sg docker -c 'docker compose -f infra/docker-compose.yml down'   # 停 infra（�
 ```
 `run-local.sh` 依次：起 infra（`--wait`）→ `infra/postgres/ensure-databases.sh` 幂等补齐角色与库（已有数据卷时
 init 脚本不会重跑，如 `compliance_db`）→ 生成 JWT 密钥（若无）→ 导入 Nacos 配置 →
-`./mvnw -q -DskipTests package` → 在各模块目录下后台 `java -jar` 启动
+`./mvnw -q -DskipTests package` → 在 `apps/` 目录下后台 `java -jar`（gateway 在其模块目录）启动
 service-iam(8081) → service-treasury(8082) → service-compliance(8083) → gateway(8080)，逐个轮询 `/actuator/health` 至 UP。
 已 UP 的服务会被跳过且不重新构建；改了代码要生效需先 `stop-local.sh` 再 `run-local.sh`。
 日志 `logs/<服务>.log`、PID `logs/<服务>.pid`（`logs/` 已 gitignore）。
@@ -36,9 +44,9 @@ sg docker -c 'bash infra/postgres/ensure-databases.sh'                   #    �
 bash infra/keys/gen-jwt-keys.sh                                          # 2. 生成 JWT 密钥（infra/keys/dev/，gitignore）
 bash infra/nacos/import-config.sh                                        # 3. 导入 Nacos 配置（namespace=dev, group=BANKACE）
 ./mvnw -q -DskipTests package                                            # 4. 构建
-(cd service-iam && java -jar target/service-iam-0.1.0-SNAPSHOT.jar)      # 5. 启动（各开一个终端；须在模块目录下，
-(cd service-treasury && java -jar target/service-treasury-0.1.0-SNAPSHOT.jar)  #    密钥路径 file:../infra/keys/dev 相对模块目录）
-(cd service-compliance && java -jar target/service-compliance-0.1.0-SNAPSHOT.jar)
+(cd apps && java -jar app-iam/target/app-iam-0.1.0-SNAPSHOT.jar)         # 5. 启动（各开一个终端；须在 apps/ 目录下，
+(cd apps && java -jar app-treasury/target/app-treasury-0.1.0-SNAPSHOT.jar)  #    密钥路径 file:../infra/keys/dev 相对工作目录）
+(cd apps && java -jar app-compliance/target/app-compliance-0.1.0-SNAPSHOT.jar)
 (cd gateway && java -jar target/gateway-0.1.0-SNAPSHOT.jar)
 ```
 

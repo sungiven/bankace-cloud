@@ -41,7 +41,7 @@ if [[ -n "${JAVA_HOME:-}" ]]; then
   export PATH="$JAVA_HOME/bin:$PATH"
 fi
 
-# 启动顺序：IAM 先起（网关与各服务校验令牌要拉 IAM 的 JWKS）；网关最后
+# 启动顺序（名称仍用 service-*，实际 jar 为 apps/app-*/target/app-*-0.1.0-SNAPSHOT.jar）：IAM 先起（网关与各服务校验令牌要拉 IAM 的 JWKS）；网关最后
 SERVICES=(service-iam:8081 service-treasury:8082 service-compliance:8083 gateway:8080)
 
 health_up() { curl -sf --max-time 3 "http://localhost:$1/actuator/health" 2>/dev/null | grep -q '"status":"UP"'; }
@@ -87,10 +87,16 @@ echo "==> [4/5] 构建 jar（./mvnw -q -DskipTests package）"
 echo "==> [5/5] 后台启动服务"
 for s in "${todo[@]}"; do
   name="${s%%:*}"; port="${s##*:}"
-  # 在模块目录下运行：Nacos 配置中的 file:../infra/keys/dev/... 相对模块目录
+  # 启动模块 apps/app-<svc>（service-* 的启动 jar）或 gateway；工作目录取其上一级（apps/ 或 gateway/ 的父目录之下一层），
+  # 使 Nacos 配置中的 file:../infra/keys/dev/... 仍解析到仓库根的 infra/（apps/ 与 gateway/ 同为根下一级目录）
   # 简单命令直接后台化：$! 即 java 进程本身；标准流全部重定向，不占用调用方管道
-  cd "$ROOT/$name"
-  nohup java -jar "target/$name-0.1.0-SNAPSHOT.jar" >"$LOGS/$name.log" 2>&1 </dev/null &
+  if [[ "$name" == service-* ]]; then
+    workdir="$ROOT/apps"; jar="app-${name#service-}/target/app-${name#service-}-0.1.0-SNAPSHOT.jar"
+  else
+    workdir="$ROOT/$name"; jar="target/$name-0.1.0-SNAPSHOT.jar"
+  fi
+  cd "$workdir"
+  nohup java -jar "$jar" >"$LOGS/$name.log" 2>&1 </dev/null &
   pid=$!
   cd "$ROOT"
   echo "$pid" >"$LOGS/$name.pid"

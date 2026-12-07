@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 把开发库 treasury_db 中会被成交批准改动的可变种子行恢复为 V3 种子值，使 e2e 验收可重复运行：
 # 限额额度/已用额、对手余额、Nostro 余额、合同 SVC-2026-331 已用额；清空头寸表。
-# 不删除成交 / 分录 / 报文 / 审计 / 限额占用流水等历史数据（与 service-treasury 测试中的 SeedReset 同一集合）。
+# 不删除成交 / 分录 / 报文 / 审计 / 限额占用流水等历史数据（与 treasury-infra 测试中的 SeedReset 同一集合）。
 # 需要 docker 权限：`sg docker -c 'bash scripts/reset-treasury-data.sh'`。
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

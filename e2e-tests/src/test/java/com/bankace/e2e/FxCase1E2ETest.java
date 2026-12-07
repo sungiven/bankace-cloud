@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Test;
 /**
  * FX 案例 1 端到端验收：仅经网关 http://localhost:8080 访问运行中的全栈（scripts/run-local.sh 起）。
  * 读取批准前后的限额 / 头寸 / Nostro / 合同，断言增量，保证在同一开发库上可重复运行；
- * 绝对值精确断言由 service-treasury 的 DealBookingIT 在全新库中覆盖。
+ * 绝对值精确断言由 treasury-infra 的 DealBookingIT 在全新库中覆盖。
  * 合同 SVC-2026-331 容量 2,000,000 USD，连续运行前用 scripts/reset-treasury-data.sh 恢复种子值。
  * 成交入账后再验合规链路：DealBooked → service-compliance 生成 R-LARGE 告警 → zhaomin 受理 / 关闭；无权限用户 403。
  */

@@ -21,9 +21,10 @@
         <module>common-kafka</module>
         <module>treasury-events</module>
         <module>gateway</module>
-        <module>service-iam</module>
-        <module>service-treasury</module>
-        <module>service-compliance</module>
+        <module>iam</module>
+        <module>treasury</module>
+        <module>compliance</module>
+        <module>apps</module>
     </modules>
 
     <properties>
