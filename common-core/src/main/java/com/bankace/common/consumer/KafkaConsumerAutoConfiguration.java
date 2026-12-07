@@ -12,6 +12,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.CommonErrorHandler;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
@@ -63,6 +64,16 @@ public class KafkaConsumerAutoConfiguration {
             DefaultErrorHandler handler = new DefaultErrorHandler(recoverer, backOff);
             handler.addNotRetryableExceptions(InvalidEventException.class, DeserializationException.class,
                     JsonProcessingException.class);
+            // 裁决 Y：基础设施 / 瞬时故障无限退避、永不进死信（积压即告警）；业务 / 数据异常仍走上面的有界重试 → 死信
+            long infraMax = props.getInfraBackoff().getMaxInterval().toMillis();
+            handler.setBackOffFunction(
+                    InfraFailures.backOffFunction(b.getInitial().toMillis(), b.getMultiplier(), infraMax));
+            handler.setRetryListeners((record, ex, deliveryAttempt) -> {
+                if (InfraFailures.isInfra(ex)) {
+                    log.warn("infra failure, will retry without DLT (topic={}, partition={}, offset={}, attempt={}): {}",
+                            record.topic(), record.partition(), record.offset(), deliveryAttempt, NestedExceptionUtils.getMostSpecificCause(ex).toString());
+                }
+            });
             return handler;
         }
 

@@ -28,6 +28,7 @@ import org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.CommonErrorHandler;
@@ -49,7 +50,8 @@ import org.testcontainers.utility.DockerImageName;
                 "bankace.consumer.backoff.initial=100ms",
                 "bankace.consumer.backoff.multiplier=2.0",
                 "bankace.consumer.backoff.max-interval=200ms",
-                "bankace.consumer.backoff.max-elapsed=1s"})
+                "bankace.consumer.backoff.max-elapsed=1s",
+                "bankace.consumer.infra-backoff.max-interval=200ms"})
 class KafkaConsumerIntegrationTest {
 
     static final String GROUP = "it-consumer";
@@ -57,6 +59,9 @@ class KafkaConsumerIntegrationTest {
     static final String T_TRANSIENT = "it.transient";
     static final String T_EXHAUSTED = "it.exhausted";
     static final String T_TRACE = "it.trace";
+    static final String T_INFRA = "it.infra";
+    /** 有界预算（累计 1s、单次 ≤200ms）最多约 6 次投递；基础设施异常连续失败 15 次（约 3s）仍不得进死信。 */
+    static final int INFRA_FAILURES = 15;
 
     static final KafkaContainer KAFKA = new KafkaContainer(DockerImageName.parse("apache/kafka:4.0.0"));
 
@@ -72,6 +77,8 @@ class KafkaConsumerIntegrationTest {
     static final AtomicInteger poisonCalls = new AtomicInteger();
     static final AtomicInteger transientCalls = new AtomicInteger();
     static final AtomicInteger exhaustedCalls = new AtomicInteger();
+    static final AtomicInteger infraCalls = new AtomicInteger();
+    static final BlockingQueue<String> infraProcessed = new LinkedBlockingQueue<>();
     static final BlockingQueue<String> traceSeen = new LinkedBlockingQueue<>();
 
     @SpringBootConfiguration
@@ -81,6 +88,7 @@ class KafkaConsumerIntegrationTest {
         @Bean NewTopic transientTopic() { return new NewTopic(T_TRANSIENT, 1, (short) 1); }
         @Bean NewTopic exhausted() { return new NewTopic(T_EXHAUSTED, 1, (short) 1); }
         @Bean NewTopic trace() { return new NewTopic(T_TRACE, 1, (short) 1); }
+        @Bean NewTopic infra() { return new NewTopic(T_INFRA, 1, (short) 1); }
         @Bean Listeners listeners() { return new Listeners(); }
     }
 
@@ -102,6 +110,14 @@ class KafkaConsumerIntegrationTest {
         void exhausted(String value) {
             exhaustedCalls.incrementAndGet();
             throw new RuntimeException("always");
+        }
+
+        @KafkaListener(topics = T_INFRA, groupId = GROUP)
+        void infraFailure(String value) {
+            if (infraCalls.incrementAndGet() <= INFRA_FAILURES) {
+                throw new DataAccessResourceFailureException("db down #" + infraCalls.get());
+            }
+            infraProcessed.add(value);
         }
 
         @KafkaListener(topics = T_TRACE, groupId = GROUP)
@@ -164,6 +180,14 @@ class KafkaConsumerIntegrationTest {
                 readDlt(T_EXHAUSTED + "." + GROUP + ".DLT", 1, Duration.ofSeconds(30));
         assertThat(dlt).extracting(ConsumerRecord::value).containsExactly("always-fails");
         assertThat(exhaustedCalls.get()).isGreaterThan(1);
+    }
+
+    @Test
+    void infraFailureRetriesBeyondBoundedBudgetAndNeverGoesToDlt() throws Exception {
+        send(T_INFRA, "infra-1");
+        assertThat(infraProcessed.poll(60, TimeUnit.SECONDS)).isEqualTo("infra-1");
+        assertThat(infraCalls.get()).isEqualTo(INFRA_FAILURES + 1);
+        assertThat(readDlt(T_INFRA + "." + GROUP + ".DLT", 1, Duration.ofSeconds(3))).isEmpty();
     }
 
     @Test
