@@ -2,12 +2,12 @@ package com.bankace.treasury.trading.event;
 
 import com.bankace.common.event.EventEnvelope;
 import com.bankace.common.outbox.OutboxPublisher;
-import com.bankace.treasury.events.DealBooked;
-import com.bankace.treasury.events.DealEventTypes;
-import com.bankace.treasury.events.DealRejected;
-import com.bankace.treasury.events.DealSide;
-import com.bankace.treasury.events.DealSubmitted;
-import com.bankace.treasury.events.TreasuryTopics;
+import com.bankace.contracts.treasury.DealBooked;
+import com.bankace.contracts.treasury.DealEventTypes;
+import com.bankace.contracts.treasury.DealRejected;
+import com.bankace.contracts.treasury.DealSide;
+import com.bankace.contracts.treasury.DealSubmitted;
+import com.bankace.contracts.treasury.TreasuryTopics;
 import com.bankace.treasury.pricing.Side;
 import com.bankace.treasury.trading.DealEntity;
 import org.springframework.stereotype.Component;

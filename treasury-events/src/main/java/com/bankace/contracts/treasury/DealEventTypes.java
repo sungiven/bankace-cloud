@@ -1,4 +1,4 @@
-package com.bankace.treasury.events;
+package com.bankace.contracts.treasury;
 
 public final class DealEventTypes {
     public static final String SUBMITTED = "DealSubmitted";

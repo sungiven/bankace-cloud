@@ -1,6 +1,6 @@
 package com.bankace.compliance.monitoring;
 
-import com.bankace.common.consumer.InvalidEventException;
+import com.bankace.common.event.InvalidEventException;
 import com.bankace.common.error.BusinessException;
 import com.bankace.common.event.EventEnvelope;
 import com.bankace.common.idempotency.IdempotentHandler;
@@ -13,7 +13,7 @@ import com.bankace.compliance.rule.RuleCode;
 import com.bankace.compliance.rule.RuleContext;
 import com.bankace.compliance.rule.RuleParamsValidator;
 import com.bankace.compliance.rule.RuleResult;
-import com.bankace.treasury.events.DealBooked;
+import com.bankace.contracts.treasury.DealBooked;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;

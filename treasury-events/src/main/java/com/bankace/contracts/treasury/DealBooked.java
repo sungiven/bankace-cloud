@@ -1,4 +1,4 @@
-package com.bankace.treasury.events;
+package com.bankace.contracts.treasury;
 
 import java.math.BigDecimal;
 import java.time.Instant;

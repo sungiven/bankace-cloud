@@ -1,4 +1,4 @@
-package com.bankace.treasury.events;
+package com.bankace.contracts.treasury;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

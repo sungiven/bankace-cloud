@@ -1,3 +1,3 @@
-package com.bankace.treasury.events;
+package com.bankace.contracts.treasury;
 
 public enum DealSide { BUY, SELL }
