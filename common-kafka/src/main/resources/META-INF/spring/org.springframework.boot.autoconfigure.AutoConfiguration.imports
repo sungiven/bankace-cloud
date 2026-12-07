@@ -1,0 +1,2 @@
+com.bankace.common.outbox.OutboxAutoConfiguration
+com.bankace.common.consumer.KafkaConsumerAutoConfiguration

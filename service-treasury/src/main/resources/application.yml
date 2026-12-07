@@ -15,7 +15,7 @@ spring:
         namespace: dev
         group: BANKACE
   flyway:
-    locations: classpath:db/migration,classpath:db/common
+    locations: classpath:db/migration,classpath:db/common,classpath:db/kafka/outbox
   jpa:
     open-in-view: false
     hibernate:

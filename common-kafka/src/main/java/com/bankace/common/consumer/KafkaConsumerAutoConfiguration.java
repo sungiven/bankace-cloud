@@ -1,5 +1,7 @@
 package com.bankace.common.consumer;
 
+import com.bankace.common.event.InfraFailures;
+import com.bankace.common.event.InvalidEventException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import org.apache.kafka.common.TopicPartition;
 import org.slf4j.Logger;
@@ -35,7 +37,7 @@ import org.springframework.util.backoff.ExponentialBackOff;
  * {@link InvalidEventException} 等不可重试异常直接进死信；基础设施异常（见 {@link InfraFailures}）无限重试、永不进死信。
  * <p>
  * <b>新增消费者须知</b>（详见仓库根 README「新增事件消费者清单」）：开启 {@code bankace.consumer.enabled}；
- * 用 {@link EnvelopeReader} 注册载荷类型；在 {@code @Transactional} 内调用 {@code IdempotentHandler.handleOnce}；
+ * 用 {@link com.bankace.common.event.EnvelopeReader} 注册载荷类型；在 {@code @Transactional} 内调用 {@code IdempotentHandler.handleOnce}；
  * 在 kafka-init 预建 DLT 主题（broker 关闭自动建 topic）；只用 String 反序列化（或自备 ByteArray 模板）；
  * 自定义容器工厂或存在多个 RecordInterceptor 时本配置的 bean 不会被自动挂上（静默绕过）。
  */
@@ -75,7 +77,7 @@ public class KafkaConsumerAutoConfiguration {
             // 裁决 Y：基础设施 / 瞬时故障无限退避、永不进死信（积压即告警）；业务 / 数据异常仍走上面的有界重试 → 死信
             long infraMax = props.getInfraBackoff().getMaxInterval().toMillis();
             handler.setBackOffFunction(
-                    InfraFailures.backOffFunction(b.getInitial().toMillis(), b.getMultiplier(), infraMax));
+                    InfraBackOff.backOffFunction(b.getInitial().toMillis(), b.getMultiplier(), infraMax));
             handler.setRetryListeners((record, ex, deliveryAttempt) -> {
                 if (InfraFailures.isInfra(ex)) {
                     log.warn("infra failure, will retry without DLT (topic={}, partition={}, offset={}, attempt={}): {}",

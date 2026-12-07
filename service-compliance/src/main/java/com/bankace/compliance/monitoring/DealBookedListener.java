@@ -1,10 +1,10 @@
 package com.bankace.compliance.monitoring;
 
-import com.bankace.common.consumer.EnvelopeReader;
+import com.bankace.common.event.EnvelopeReader;
 import com.bankace.common.event.EventEnvelope;
-import com.bankace.treasury.events.DealBooked;
-import com.bankace.treasury.events.DealEventTypes;
-import com.bankace.treasury.events.TreasuryTopics;
+import com.bankace.contracts.treasury.DealBooked;
+import com.bankace.contracts.treasury.DealEventTypes;
+import com.bankace.contracts.treasury.TreasuryTopics;
 import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;

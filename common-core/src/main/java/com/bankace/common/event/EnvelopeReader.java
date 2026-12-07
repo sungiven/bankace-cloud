@@ -1,4 +1,4 @@
-package com.bankace.common.consumer;
+package com.bankace.common.event;
 
 import com.bankace.common.event.EventEnvelope;
 import com.bankace.common.event.EventJson;

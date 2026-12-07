@@ -2,6 +2,7 @@ package com.bankace.common.consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bankace.common.event.InvalidEventException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;

@@ -1,12 +1,8 @@
-package com.bankace.common.consumer;
+package com.bankace.common.event;
 
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.BiFunction;
-import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.springframework.util.backoff.BackOff;
-import org.springframework.util.backoff.ExponentialBackOff;
 
 /**
  * 基础设施 / 瞬时故障识别（裁决 Y）：数据库连不上、事务开不起来、Redis 断连等不是消息本身的问题，
@@ -41,23 +37,5 @@ public final class InfraFailures {
             }
         }
         return false;
-    }
-
-    /**
-     * 无上限的指数退避：不设累计时长 / 次数上限，单次间隔封顶 {@code maxIntervalMs}
-     * （须小于 {@code max.poll.interval.ms}，默认 300s；DefaultErrorHandler 每次重试前 seek 回原 offset 再 poll）。
-     */
-    public static BackOff unboundedBackOff(long initialMs, double multiplier, long maxIntervalMs) {
-        ExponentialBackOff backOff = new ExponentialBackOff(Math.min(initialMs, maxIntervalMs), multiplier);
-        backOff.setMaxInterval(maxIntervalMs);
-        backOff.setMaxElapsedTime(Long.MAX_VALUE);
-        backOff.setMaxAttempts(Integer.MAX_VALUE);
-        return backOff;
-    }
-
-    /** 供 {@code DefaultErrorHandler.setBackOffFunction}：基础设施异常 → 无限退避；其它 → null（沿用默认有界退避）。 */
-    public static BiFunction<ConsumerRecord<?, ?>, Exception, BackOff> backOffFunction(
-            long initialMs, double multiplier, long maxIntervalMs) {
-        return (record, ex) -> isInfra(ex) ? unboundedBackOff(initialMs, multiplier, maxIntervalMs) : null;
     }
 }

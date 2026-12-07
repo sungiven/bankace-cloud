@@ -1,4 +1,4 @@
-package com.bankace.common.consumer;
+package com.bankace.common.event;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

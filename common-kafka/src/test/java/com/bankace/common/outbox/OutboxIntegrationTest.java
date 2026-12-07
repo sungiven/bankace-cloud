@@ -40,7 +40,7 @@ import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.utility.DockerImageName;
 
 @SpringBootTest(classes = OutboxIntegrationTest.App.class, webEnvironment = SpringBootTest.WebEnvironment.NONE,
-        properties = {"spring.flyway.locations=classpath:db/common", "bankace.outbox.poll-interval=1h"})
+        properties = {"spring.flyway.locations=classpath:db/kafka/outbox,classpath:db/common", "bankace.outbox.poll-interval=1h"})
 class OutboxIntegrationTest {
 
     @SpringBootConfiguration

@@ -25,7 +25,12 @@ class IdempotentHandlerTest {
 
     @SpringBootConfiguration
     @EnableAutoConfiguration
-    static class App {}
+    static class App {
+        @org.springframework.context.annotation.Bean
+        IdempotentHandler idempotentHandler(JdbcTemplate jdbc) {
+            return new IdempotentHandler(jdbc);
+        }
+    }
 
     static final PostgreSQLContainer<?> PG = new PostgreSQLContainer<>("postgres:16");
 
