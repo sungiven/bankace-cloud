@@ -49,4 +49,57 @@ class RuleParamsValidatorTest {
     @Test void fractionalMinCountRejected() {
         assertRejected(RuleCode.FREQ, Map.of("minCount", 2.5));
     }
+
+    // ---- 裁决 Z：取值范围 ----
+
+    @Test void windowDaysBounds() {
+        for (int ok : new int[] {1, 366}) {
+            Map<String, Object> p = struct();
+            p.put("windowDays", ok);
+            assertThatCode(() -> RuleParamsValidator.validate(RuleCode.STRUCT, p)).doesNotThrowAnyException();
+        }
+        for (int bad : new int[] {0, 367}) {
+            Map<String, Object> p = struct();
+            p.put("windowDays", bad);
+            assertRejected(RuleCode.STRUCT, p);
+        }
+    }
+
+    @Test void minCountBounds() {
+        assertThatCode(() -> RuleParamsValidator.validate(RuleCode.FREQ, Map.of("minCount", 1)))
+                .doesNotThrowAnyException();
+        assertThatCode(() -> RuleParamsValidator.validate(RuleCode.FREQ, Map.of("minCount", 10000)))
+                .doesNotThrowAnyException();
+        assertRejected(RuleCode.FREQ, Map.of("minCount", 0));
+        assertRejected(RuleCode.FREQ, Map.of("minCount", 10001));
+        Map<String, Object> p = struct();
+        p.put("minCount", 10001);
+        assertRejected(RuleCode.STRUCT, p);
+    }
+
+    @Test void thresholdUpperBound() {
+        assertThatCode(() -> RuleParamsValidator.validate(RuleCode.LARGE, Map.of("threshold", 1_000_000_000_000L)))
+                .doesNotThrowAnyException();
+        assertRejected(RuleCode.LARGE, Map.of("threshold", "1000000000000.01"));
+    }
+
+    @Test void multipleUpperBound() {
+        assertThatCode(() -> RuleParamsValidator.validate(RuleCode.ROUND, Map.of("multiple", "1000000000000")))
+                .doesNotThrowAnyException();
+        assertRejected(RuleCode.ROUND, Map.of("multiple", 1_000_000_000_001L));
+    }
+
+    @Test void structAmountUpperBounds() {
+        Map<String, Object> ok = struct();
+        ok.put("lower", 999_999_999_999L);
+        ok.put("upper", 1_000_000_000_000L);
+        assertThatCode(() -> RuleParamsValidator.validate(RuleCode.STRUCT, ok)).doesNotThrowAnyException();
+        Map<String, Object> upper = struct();
+        upper.put("upper", 1_000_000_000_001L);
+        assertRejected(RuleCode.STRUCT, upper);
+        Map<String, Object> lower = struct();
+        lower.put("lower", 1_000_000_000_001L);
+        lower.put("upper", 1_000_000_000_002L);
+        assertRejected(RuleCode.STRUCT, lower);
+    }
 }
