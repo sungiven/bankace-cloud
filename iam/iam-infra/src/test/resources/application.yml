@@ -26,8 +26,6 @@ bankace:
   iam:
     dev-password-init:
       enabled: true
-  outbox:
-    enabled: false
   security:
     public-paths:
       - /auth/login

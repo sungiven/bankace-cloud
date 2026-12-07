@@ -36,7 +36,7 @@ BankAce 银行智能应用平台的 **Spring Cloud 微服务实现**（Java 21 /
 | 运行 | `sg docker -c 'bash scripts/run-local.sh'` / `bash scripts/stop-local.sh` | `sg docker -c 'bash scripts/run-monolith.sh'` / `bash scripts/stop-monolith.sh` |
 | infra | postgres、redis、nacos、kafka(+kafka-init、kafka-ui) | 只要 postgres、redis |
 | 入口 | 网关 http://localhost:8080 | 单体 http://localhost:8080（路径前缀 `/api/<svc>` 与网关 `StripPrefix=2` 等效，对外路径相同） |
-| 成交事件 | 成交事务 `BEFORE_COMMIT` 写 `treasury.outbox_event`（`treasury-infra-kafka` 的 `OutboxEventBridge`）→ `OutboxRelay` 发 Kafka `bankace.treasury.deal.v1` → `compliance-infra-kafka` 的 `DealBookedListener` | Spring Modulith 与成交同事务登记到 `platform.event_publication` → 提交后异步投递给 `compliance-infra` 的 `DealBookedModuleListener`；未完成的发布由 `IncompletePublicationResubmitter` 定时补投（重启也会重投） |
+| 成交事件 | 成交事务 `BEFORE_COMMIT` 写 `treasury.outbox_event`（`treasury-infra-kafka` 的 `OutboxEventBridge`）→ `OutboxRelay` 发 Kafka `bankace.treasury.deal.v1` → `compliance-infra-kafka` 的 `DealBookedListener` | Spring Modulith 与成交同事务登记到 `platform.event_publication` → 提交后异步投递给 `compliance-infra` 的 `DealBookedModuleListener`；未完成的发布由 `IncompletePublicationResubmitter` 按固定间隔（`bankace.events.resubmit-interval`，默认 30s，非指数退避）补投（重启也会重投）；已完成的登记行默认保留，需定期清理（见分层规范 §5） |
 | 死信 | Kafka 主题 `bankace.treasury.deal.v1.compliance-monitor.DLT` | 表 `compliance.dead_letter_event` |
 | e2e | `./mvnw -q -Pe2e -pl e2e-tests -am test -De2e.kafka=localhost:9092` | `./mvnw -q -Pe2e -pl e2e-tests -am test` |
 
@@ -53,8 +53,9 @@ BankAce 银行智能应用平台的 **Spring Cloud 微服务实现**（Java 21 /
   （防登录日志 IP 伪造）；单体前若再加反向代理，记录的将是代理地址。
 
 ## 快速开始
-落地从最小闭环起步：`infra + common-core + gateway + service-iam + service-treasury`（新会话起手见 `KICKOFF.md`），
-随后接入 `service-compliance`（合规交易监控：订阅成交事件、规则评估、预警处置）。
+落地从最小闭环起步：`infra + common-core + gateway + iam/… + treasury/…`（启动模块 `apps/app-iam`、`apps/app-treasury`，
+服务名仍为 `service-iam` / `service-treasury`；新会话起手见 `KICKOFF.md`），随后接入 `compliance/…`（启动模块
+`apps/app-compliance`，服务名 `service-compliance`；合规交易监控：订阅成交事件、规则评估、预警处置）。
 
 前置：Java 21（`.sdkmanrc` = `21.0.13.1.2-amzn`，`sdk env`）、Docker（含 compose v2）、`curl`、`openssl`。
 当前 shell 不在 docker 组时，所有 docker 命令及需要 Testcontainers 的 `./mvnw` 命令都包一层 `sg docker -c '…'`。

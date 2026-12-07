@@ -27,8 +27,6 @@ bankace:
       - name: iam
         schema: iam
         locations: [classpath:db/iam, classpath:db/common/processed]
-  outbox:
-    enabled: false   # IAM 不发布领域事件，无 outbox 表
   security:
     public-paths:
       - /auth/login

@@ -1,7 +1,11 @@
 package com.bankace.treasury.infra.kafka;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 
+import com.bankace.common.outbox.OutboxPublisher;
 import com.bankace.contracts.treasury.DealBooked;
 import com.bankace.contracts.treasury.DealBookedEnvelope;
 import com.bankace.contracts.treasury.DealEventTypes;
@@ -40,6 +44,8 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -53,6 +59,8 @@ class OutboxBridgeIT extends AbstractTreasuryKafkaIT {
     @Autowired JdbcTemplate jdbc;
     @Autowired ApplicationEventPublisher events;
     @Autowired PlatformTransactionManager txm;
+    /** 默认透传真实实现；仅 outboxWriteFailureRollsBackBooking 内打桩，MockReset.AFTER 在每个测试后复位。 */
+    @MockitoSpyBean OutboxPublisher outboxPublisher;
 
     final String maker = JWT.token("U-chenming", "chenming", List.of("TRADER"), Map.of("TREASURY", "APPROVE"));
     final String checker = JWT.token("U-liuyang", "liuyang", List.of("RISK_MANAGER"), Map.of("TREASURY", "APPROVE"));
@@ -214,6 +222,35 @@ class OutboxBridgeIT extends AbstractTreasuryKafkaIT {
         });
         assertThat(jdbc.queryForObject("SELECT count(*) FROM treasury.outbox_event WHERE msg_key = ?",
                 Integer.class, other)).isZero();
+    }
+
+    /** 写 outbox 失败（BEFORE_COMMIT 同事务）必须让整笔成交回滚：成交仍待复核，无分录、限额占用不变、无新 outbox 行。 */
+    @Test
+    void outboxWriteFailureRollsBackBooking() {
+        String dealNo = submitSmallJpm("1600");
+        BigDecimal usedBefore = jdbc.queryForObject("SELECT sum(used_amount) FROM treasury.limit_line", BigDecimal.class);
+        int outboxBefore = jdbc.queryForObject("SELECT count(*) FROM treasury.outbox_event", Integer.class);
+        int positionsBefore = jdbc.queryForObject("SELECT count(*) FROM treasury.position", Integer.class);
+
+        // OutboxPublisher 带 @Transactional(MANDATORY) 代理：须对代理背后的 spy 打桩，否则打桩调用本身会经过事务拦截
+        doThrow(new IllegalStateException("模拟 outbox 写入失败"))
+                .when(AopTestUtils.<OutboxPublisher>getUltimateTargetObject(outboxPublisher)).publish(anyString(), anyString(), any());
+        ResponseEntity<Map> r = approve(dealNo);
+
+        assertThat(r.getStatusCode().is5xxServerError()).as(r.getStatusCode() + " " + r.getBody()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT status FROM treasury.deal WHERE deal_no = ?", String.class, dealNo))
+                .isEqualTo("PENDING_REVIEW");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM treasury.journal_entry WHERE deal_no = ?",
+                Integer.class, dealNo)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM treasury.mt_message WHERE deal_no = ?",
+                Integer.class, dealNo)).isZero();
+        assertThat(jdbc.queryForObject("SELECT sum(used_amount) FROM treasury.limit_line", BigDecimal.class))
+                .isEqualByComparingTo(usedBefore);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM treasury.position", Integer.class))
+                .isEqualTo(positionsBefore);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM treasury.outbox_event", Integer.class))
+                .isEqualTo(outboxBefore);
+        assertThat(outboxRows(dealNo, "DealBooked")).isZero();
     }
 
     @Test

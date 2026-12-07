@@ -18,6 +18,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 import org.springframework.dao.DataAccessResourceFailureException;
 
 class DealBookedModuleListenerTest {
@@ -95,6 +96,37 @@ class DealBookedModuleListenerTest {
         assertThatThrownBy(() -> l.on(env())).isInstanceOf(DataAccessResourceFailureException.class);
         assertThat(sleeps).isEmpty();
         assertThat(deadLettered).isEmpty();
+    }
+
+    @Test
+    void defaultWorstCaseRetryDelayStaysBelowDefaultResubmitInterval() {
+        var l = new DealBookedModuleListener(env -> { }, recorder, recording, 5, S1, S10);
+        assertThat(l.worstCaseRetryDelay()).isEqualTo(Duration.ofSeconds(15)).isLessThan(Duration.ofSeconds(30));
+        assertThat(new DealBookedModuleListener(env -> { }, recorder, recording, 1, S1, S10).worstCaseRetryDelay())
+                .isZero();
+    }
+
+    @Test
+    void traceIdIsInMdcDuringHandlingAndRestoredAfter() {
+        DealBookedEnvelope base = env();
+        DealBookedEnvelope traced = new DealBookedEnvelope(base.eventId(), base.eventType(), base.eventVersion(),
+                base.aggregateType(), base.aggregateId(), base.occurredAt(), base.producer(), "trace-42",
+                base.payload());
+        List<String> seen = new ArrayList<>();
+        var l = new DealBookedModuleListener(env -> seen.add(MDC.get("requestId")), recorder, recording, 5, S1, S10);
+        MDC.put("requestId", "outer");
+        try {
+            l.on(traced);
+            assertThat(seen).containsExactly("trace-42");
+            assertThat(MDC.get("requestId")).isEqualTo("outer");
+        } finally {
+            MDC.remove("requestId");
+        }
+        var failing = new DealBookedModuleListener(env -> {
+            throw new DataAccessResourceFailureException("db down");
+        }, recorder, recording, 5, S1, S10);
+        assertThatThrownBy(() -> failing.on(traced)).isInstanceOf(DataAccessResourceFailureException.class);
+        assertThat(MDC.get("requestId")).isNull();
     }
 
     @Test
