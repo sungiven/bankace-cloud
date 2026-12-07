@@ -96,6 +96,20 @@ class AccountingServiceTest {
     }
 
     @Test
+    void zeroSpreadIncomeLineIsOmitted() {
+        List<JournalEntryEntity> lines = service.postFxSpot(deal(Side.BUY, "1.08520000", "1085200.00", "0.00", null));
+        assertThat(lines).extracting(JournalEntryEntity::getAccountCode).containsExactly("1801", "2101", "2101", "1801");
+        assertThat(lines).extracting(JournalEntryEntity::getLineNo).containsExactly(1, 2, 3, 4);
+        assertThat(lines).allSatisfy(e -> assertThat(e.getAmount().signum()).isPositive());
+    }
+
+    @Test
+    void negativeAmountIsRejected() {
+        assertThatThrownBy(() -> service.postFxSpot(deal(Side.BUY, "1.08520000", "1085200.00", "-1.00", null)))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("不得为负");
+    }
+
+    @Test
     void unbalancedJournalIsRejected() {
         LocalDate day = LocalDate.of(2026, 11, 11);
         List<JournalEntryEntity> bad = List.of(

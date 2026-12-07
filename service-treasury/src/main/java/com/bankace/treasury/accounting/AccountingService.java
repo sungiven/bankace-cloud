@@ -79,6 +79,12 @@ public class AccountingService {
 
     private void add(List<JournalEntryEntity> lines, DealEntity d, String memo, String dc, String code, String ccy,
             BigDecimal amount) {
+        if (amount.signum() < 0) {
+            throw new IllegalStateException("分录金额不得为负: " + code + "-" + ccy + " " + amount.toPlainString());
+        }
+        if (amount.signum() == 0) {
+            return; // 零金额行（如零点差的收入行）不入账；journal_entry.amount 有 CHECK (amount > 0)
+        }
         String name = gl.findById(new GlAccount.Key(code, ccy)).map(GlAccount::getName)
                 .orElseThrow(() -> new IllegalStateException("会计科目未配置: " + code + "-" + ccy));
         lines.add(new JournalEntryEntity(d.getDealNo(), lines.size() + 1, props.getBusinessDate(), code, name, ccy, dc,

@@ -49,6 +49,15 @@ class PricingEngineTest {
     }
 
     @Test
+    void negativeSpreadIsRejected() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> engine.price(eurusd(Side.BUY, SpreadMethod.PIPS, "-5")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("点差收入不得为负");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> engine.price(eurusd(Side.SELL, SpreadMethod.PERCENT, "-0.01")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(engine.price(eurusd(Side.BUY, SpreadMethod.PIPS, "0")).spreadIncome()).isEqualByComparingTo("0");
+    }
+
+    @Test
     void zeroNotionalDoesNotCrash() {
         var req = eurusd(Side.BUY, SpreadMethod.PIPS, "2");
         var r = engine.price(new PricingRequest(req.baseCcy(), req.termCcy(), req.mid(), req.pip(),

@@ -34,6 +34,12 @@ public class PricingEngine {
         BigDecimal client = scale(r.side() == Side.BUY ? offer.add(spread) : bid.subtract(spread));
         BigDecimal counter = Money.round(r.notional().multiply(client), r.termCcy());
         BigDecimal income = Money.round(spread.multiply(r.notional()), r.termCcy());
+        // 点差收入不得为负。名义 ≤ 0 由成交前检查 NOTIONAL_NOT_POSITIVE 拦截（须能返回检查结果而非 500），
+        // 因此这里按点差符号判定：spread ≥ 0 且 notional ≥ 0 ⇒ income ≥ 0。
+        if (spread.signum() < 0 || (r.notional().signum() >= 0 && income.signum() < 0)) {
+            throw new IllegalArgumentException("点差收入不得为负: spread=" + spread.toPlainString()
+                    + ", income=" + income.toPlainString());
+        }
         BigDecimal deviation = client.subtract(mid).abs().multiply(HUNDRED)
                 .divide(mid, 4, RoundingMode.HALF_UP);
         BigDecimal usd = Money.round(r.notional().multiply(r.baseUsdPer()), "USD");

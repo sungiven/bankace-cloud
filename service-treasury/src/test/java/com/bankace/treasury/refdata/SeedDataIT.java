@@ -26,6 +26,17 @@ class SeedDataIT extends AbstractTreasuryIT {
     }
 
     @Test
+    void journalEntryConstraintsExist() {
+        assertThat(jdbc.queryForList(
+                "select conname from pg_constraint where conrelid = 'journal_entry'::regclass", String.class))
+                .contains("ck_journal_entry_amount_positive", "uq_journal_entry_deal_line");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbc.update(
+                "insert into journal_entry (deal_no, line_no, entry_date, account_code, account_name, currency, dc, amount) "
+                        + "values ('NO-SUCH', 1, date '2026-11-11', '6011', 'x', 'USD', 'C', 0)"))
+                .hasMessageContaining("ck_journal_entry_amount_positive");
+    }
+
+    @Test
     void seedRefdataMatchesSpec() {
         assertThat(currencies.count()).isEqualTo(5);
         assertThat(currencies.findById("KZT").orElseThrow().getUsdPer()).isEqualByComparingTo("0.0021044");

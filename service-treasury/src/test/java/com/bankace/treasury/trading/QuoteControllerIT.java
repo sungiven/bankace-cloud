@@ -56,6 +56,16 @@ class QuoteControllerIT extends AbstractTreasuryIT {
     }
 
     @Test
+    void negativeSpreadIs400() {
+        Map<String, Object> b = body("JPM_LDN", "1000", null);
+        b.put("spreadValue", "-5");
+        ResponseEntity<Map> r = post(tokenFor("chenming", Map.of("TREASURY", "OPERATE")), b);
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(r.getBody().get("code")).isEqualTo("COM-4000");
+        assertThat(r.getBody().get("details").toString()).contains("spreadValue");
+    }
+
+    @Test
     void quoteWithBlockReturnsNoQuoteId() {
         ResponseEntity<Map> r = post(tokenFor("chenming", Map.of("TREASURY", "OPERATE")), body("CITI_FX", "1000000", null));
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
