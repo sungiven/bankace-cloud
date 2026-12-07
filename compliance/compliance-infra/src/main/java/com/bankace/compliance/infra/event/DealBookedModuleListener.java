@@ -26,7 +26,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
  *   <li>{@link InvalidEventException}：写 {@code dead_letter_event}，正常返回 → Modulith 把本次发布标记完成；</li>
  *   <li>基础设施故障（{@link InfraFailures#isInfra}）：原样抛出 → 发布保持未完成，由重投任务补投；</li>
  *   <li>其它异常：有限重试（{@code bankace.compliance.in-process.max-attempts}，默认 5；间隔从
- *       {@code initial-backoff}（1s）起翻倍、封顶 {@code max-backoff}（10s）），仍失败按非法事件进死信。</li>
+ *       {@code initial-backoff}（1s）起翻倍、封顶 {@code max-backoff}（10s），经可注入的 {@link RetrySleeper} 等待），
+ *       仍失败按非法事件进死信。</li>
  * </ul>
  * 本方法不加 {@code @Transactional}：每次尝试由用例开自己的事务，死信记录另开 REQUIRES_NEW 事务。
  */
@@ -36,11 +37,12 @@ public class DealBookedModuleListener {
 
     private final IngestDealUseCase ingest;
     private final DeadLetterRecorder deadLetters;
+    private final RetrySleeper sleeper;
     private final int maxAttempts;
     private final Duration initialBackoff;
     private final Duration maxBackoff;
 
-    public DealBookedModuleListener(IngestDealUseCase ingest, DeadLetterRecorder deadLetters,
+    public DealBookedModuleListener(IngestDealUseCase ingest, DeadLetterRecorder deadLetters, RetrySleeper sleeper,
                                     @Value("${bankace.compliance.in-process.max-attempts:5}") int maxAttempts,
                                     @Value("${bankace.compliance.in-process.initial-backoff:1s}") Duration initialBackoff,
                                     @Value("${bankace.compliance.in-process.max-backoff:10s}") Duration maxBackoff) {
@@ -49,6 +51,7 @@ public class DealBookedModuleListener {
         }
         this.ingest = ingest;
         this.deadLetters = deadLetters;
+        this.sleeper = sleeper;
         this.maxAttempts = maxAttempts;
         this.initialBackoff = initialBackoff;
         this.maxBackoff = maxBackoff;
@@ -93,9 +96,9 @@ public class DealBookedModuleListener {
         return d.compareTo(maxBackoff) > 0 ? maxBackoff : d;
     }
 
-    private static void sleep(Duration d) {
+    private void sleep(Duration d) {
         try {
-            Thread.sleep(d.toMillis());
+            sleeper.sleep(d);
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("进程内投递重试等待被中断", ie);

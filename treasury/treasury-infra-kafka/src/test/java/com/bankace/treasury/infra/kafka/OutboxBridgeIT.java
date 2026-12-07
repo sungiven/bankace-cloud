@@ -246,6 +246,24 @@ class OutboxBridgeIT extends AbstractTreasuryKafkaIT {
         assertThat(header(rec, "traceId")).isEqualTo("bridge-trace-7");
     }
 
+    /** 原 treasury-infra DealSubmitRejectIT#rejectRequiresReasonAndPublishesEvent 中 DealRejected 的 outbox 断言（并延伸到 Kafka）。 */
+    @Test
+    void rejectWritesDealRejectedToOutboxAndKafka() {
+        String dealNo = submitSmallJpm("1700");
+        ResponseEntity<Map> r = post(checker, "/deals/" + dealNo + "/reject", Map.of("reason", "价格不合理"));
+        assertThat(r.getStatusCode()).as(String.valueOf(r.getBody())).isEqualTo(HttpStatus.OK);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM treasury.outbox_event WHERE msg_key = ? "
+                + "AND event_type = 'DealRejected' AND topic = ?", Integer.class, dealNo, TreasuryTopics.DEAL))
+                .isEqualTo(1);
+        ConsumerRecord<String, String> rec = awaitRecord(TreasuryTopics.DEAL, dealNo, "DealRejected");
+        assertThat(rec.key()).isEqualTo(dealNo);
+        assertThat(header(rec, "eventId")).isEqualTo(json(rec).get("eventId").asText());
+        assertThat(json(rec).get("eventType").asText()).isEqualTo("DealRejected");
+        assertThat(json(rec).path("payload").path("reason").asText()).isEqualTo("价格不合理");
+        assertThat(json(rec).path("payload").path("checkerId").asText()).isEqualTo("U-liuyang");
+    }
+
     /** 原 treasury-infra DealBookingIT#relayPublishesDealBookedToKafka（Outbox 迁入本模块）。 */
     @Test
     void relayPublishesDealBookedToKafka() throws Exception {

@@ -19,15 +19,19 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.events.EventPublication;
 import org.springframework.modulith.events.IncompleteEventPublications;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -36,10 +40,19 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 单体形态的进程内投递（Modulith JDBC 登记表为测试依赖，platform schema 由 {@code classpath:db/platform} 迁移）：
  * 成交信封在发布方事务提交后异步交给 {@code IngestDealUseCase}；失败语义与微服务对齐。
  */
-@TestPropertySource(properties = {
-        "bankace.compliance.in-process.initial-backoff=20ms",
-        "bankace.compliance.in-process.max-backoff=50ms"})
 class InProcessDeliveryIT extends AbstractComplianceIT {
+    /** 记录重试等待而不真等（默认退避 1s 起翻倍、封顶 10s）。 */
+    static final List<Duration> SLEEPS = new CopyOnWriteArrayList<>();
+
+    @TestConfiguration
+    static class RecordingSleeperConfig {
+        @Bean
+        @Primary
+        RetrySleeper recordingSleeper() {
+            return SLEEPS::add;
+        }
+    }
+
     @Autowired ApplicationEventPublisher events;
     @Autowired PlatformTransactionManager txm;
     @Autowired JdbcTemplate jdbc;
@@ -110,6 +123,10 @@ class InProcessDeliveryIT extends AbstractComplianceIT {
         });
         assertThat(jdbc.queryForObject("SELECT event_id FROM compliance.monitored_txn WHERE source_ref = ?",
                 String.class, dealNo)).isEqualTo(env.eventId().toString());
+        // 去重必须由 processed_event 完成：两次投递都到达用例、都正常返回（无重试、无死信）。
+        // 若去重失效，第二次会撞 source_ref 唯一约束 → 重试 → 死信，以下断言即失败。
+        assertThat(ingestCalls()).isEqualTo(2);
+        assertThat(deadLetters(env.eventId())).isZero();
     }
 
     @Test
@@ -159,11 +176,15 @@ class InProcessDeliveryIT extends AbstractComplianceIT {
     @Test
     void businessFailureIsRetriedThenDeadLettered() {
         DealBookedEnvelope env = envelope(unique("BIZ"), unique("CP"));
+        SLEEPS.clear();
         doThrow(new IllegalStateException("unexpected business failure")).when(ingest).ingest(any());
 
         publishInTx(env);
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(deadLetters(env.eventId())).isEqualTo(1));
         assertThat(ingestCalls()).isEqualTo(5); // bankace.compliance.in-process.max-attempts 默认 5
+        // 5 次尝试之间 4 次等待，按默认退避 1s 起翻倍（封顶 10s 未触及）；经注入的 RetrySleeper，不真等
+        assertThat(SLEEPS).containsExactly(Duration.ofSeconds(1), Duration.ofSeconds(2), Duration.ofSeconds(4),
+                Duration.ofSeconds(8));
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
                 assertThat(incompletePublications(env.eventId())).isZero());
         doCallRealMethod().when(ingest).ingest(any());
