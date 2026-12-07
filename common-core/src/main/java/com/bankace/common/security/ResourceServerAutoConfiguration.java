@@ -62,19 +62,35 @@ public class ResourceServerAutoConfiguration {
         }
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(props.getJwkSetUri())
                 .jwsAlgorithm(SignatureAlgorithm.RS256).build();
-        // 无 RevokedTokenChecker bean（例如无 Redis）时视为“未吊销”。
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefaultWithIssuer(props.getIssuer()),
                 new JwtClaimValidator<Object>("exp", Objects::nonNull),
                 new JwtClaimValidator<Object>("jti", Objects::nonNull),
-                revocationValidator(checker.getIfAvailable())));
+                revocationValidator(resolveRevocationChecker(props, checker.getIfAvailable()))));
         return decoder;
+    }
+
+    /**
+     * 吊销检查默认必须可用（fail-closed）：没有 RevokedTokenChecker bean（如未配置 Redis）时启动失败，
+     * 除非显式配置 bankace.security.revocation.enabled=false —— 此时 WARN 并把所有令牌视为未吊销。
+     */
+    static RevokedTokenChecker resolveRevocationChecker(BankaceSecurityProperties props, RevokedTokenChecker checker) {
+        if (!props.getRevocation().isEnabled()) {
+            log.warn("bankace.security.revocation.enabled=false：jti 吊销检查已关闭，已登出/吊销的令牌在过期前仍然有效");
+            return null;
+        }
+        if (checker == null) {
+            throw new IllegalStateException("令牌吊销检查已启用但缺少 RevokedTokenChecker bean（通常需要 Redis："
+                    + "spring-boot-starter-data-redis + spring.data.redis.*）。若确认不需要吊销检查，"
+                    + "请显式配置 bankace.security.revocation.enabled=false");
+        }
+        return checker;
     }
 
     /** 吊销检查；检查本身失败（如 Redis 不可用）时 fail-closed，按无效令牌处理。 */
     static OAuth2TokenValidator<Jwt> revocationValidator(RevokedTokenChecker checker) {
         return jwt -> {
-            if (checker == null) {
+            if (checker == null) { // 仅当 bankace.security.revocation.enabled=false
                 return OAuth2TokenValidatorResult.success();
             }
             try {
