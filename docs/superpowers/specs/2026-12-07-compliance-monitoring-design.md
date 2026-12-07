@@ -112,7 +112,7 @@ Treasury 批准 → Outbox → Kafka bankace.treasury.deal.v1 (DealBooked)
   - 追加流水不提升严重度；`ATTACH_TXN` 审计记录 + `updated_at` 即为提醒。
   - `rule_hit` 写给每一笔被挂上告警的流水（唯一 `(txn_id, rule_code)`，重复写忽略），所以"某笔命中了哪些规则"与告警关联口径一致。
 - **乱序说明**：Treasury 按 dealNo 分区，同一主体的成交会乱序到达。R-STRUCT 采用"任一包含当前笔的窗口"判定后，无论到达顺序，最后到达的临界笔评估时窗口内已有全部笔，不会漏报。
-- **非法载荷**：`counterpartyCode` 为空、`usdEquivalent` 为空或 ≤ 0、`notional` 为空 → 视为非法事件，**不重试直接进死信**，不写流水。
+- **非法载荷**：`counterpartyCode` 为空、`usdEquivalent` 为空或 ≤ 0、`notional` 为空或 ≤ 0 → 视为非法事件，**不重试直接进死信**，不写流水。
 - **首次启动 offset**：消费组 `auto.offset.reset=earliest`。合规须覆盖全部成交，新部署时补监控 Kafka 中保留期内的历史成交（开发环境会因此对历次 e2e 的成交补出告警，属预期）。
 - **并发正确性**：监听器并发数 = 分区数（3），同一对手的成交按 dealNo 分散在不同分区。处理每笔事件时先在事务内取按主体的事务级 advisory 锁（`pg_advisory_xact_lock(hash(subject))`），再写流水、评估聚合规则，保证同一主体串行、不漏数。
 

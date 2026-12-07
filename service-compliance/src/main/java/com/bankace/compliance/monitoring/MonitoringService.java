@@ -82,7 +82,9 @@ public class MonitoringService {
         if (d.usdEquivalent() == null || d.usdEquivalent().signum() <= 0) {
             throw new InvalidEventException("DealBooked.usdEquivalent missing or not positive" + where);
         }
-        if (d.notional() == null) throw new InvalidEventException("DealBooked.notional missing" + where);
+        if (d.notional() == null || d.notional().signum() <= 0) {
+            throw new InvalidEventException("DealBooked.notional missing or not positive" + where);
+        }
         if (d.tradeDate() != null) return d.tradeDate();
         if (d.approvedAt() == null) {
             throw new InvalidEventException("DealBooked has neither tradeDate nor approvedAt" + where);

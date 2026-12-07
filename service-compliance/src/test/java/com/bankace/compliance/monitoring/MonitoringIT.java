@@ -294,10 +294,15 @@ class MonitoringIT extends AbstractComplianceIT {
 
     @Test
     void invalidPayloadGoesToDlt() {
+        // usdEquivalent 为空 / notional 为空、为 0、为负 → 非法事件，直接进死信、不写流水
         String subject = subject();
-        String no = dealNo();
-        String env = bookedJson(UUID.randomUUID(), deal(no, subject, null, "1000000", TRADE_DATE, null));
-        sendEnvelope(no, env);
+        List<String> nos = new ArrayList<>();
+        String[][] cases = {{null, "1000000"}, {"1085000", null}, {"1085000", "0"}, {"1085000", "-1000000"}};
+        for (String[] c : cases) {
+            String no = dealNo();
+            nos.add(no);
+            sendEnvelope(no, bookedJson(UUID.randomUUID(), deal(no, subject, c[0], c[1], TRADE_DATE, null)));
+        }
 
         List<String> seen = new ArrayList<>();
         Properties p = new Properties();
@@ -309,11 +314,14 @@ class MonitoringIT extends AbstractComplianceIT {
         try (KafkaConsumer<String, String> c = new KafkaConsumer<>(p)) {
             c.subscribe(List.of(DLT_TOPIC));
             long deadline = System.currentTimeMillis() + WAIT.toMillis();
-            while (seen.stream().noneMatch(v -> v.contains(no)) && System.currentTimeMillis() < deadline) {
+            while (!nos.stream().allMatch(no -> seen.stream().anyMatch(v -> v.contains(no)))
+                    && System.currentTimeMillis() < deadline) {
                 for (ConsumerRecord<String, String> r : c.poll(Duration.ofMillis(500))) seen.add(r.value());
             }
         }
-        assertThat(seen).anyMatch(v -> v.contains(no));
+        for (String no : nos) {
+            assertThat(seen).as(no).anyMatch(v -> v.contains(no));
+        }
         assertThat(txnCount(subject)).isZero();
     }
 
