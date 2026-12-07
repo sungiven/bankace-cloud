@@ -1,7 +1,6 @@
 package com.bankace.treasury.trading;
 
 import com.bankace.common.error.ErrorCode;
-import org.springframework.http.HttpStatus;
 
 public enum TreasuryErrorCode implements ErrorCode {
     PRE_TRADE_BLOCKED("TRE-4221", 422),
@@ -21,5 +20,5 @@ public enum TreasuryErrorCode implements ErrorCode {
     }
 
     @Override public String code() { return code; }
-    @Override public HttpStatus status() { return HttpStatus.valueOf(status); }
+    @Override public int httpStatus() { return status; }
 }

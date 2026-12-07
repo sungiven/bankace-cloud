@@ -125,7 +125,7 @@ public class ResourceServerAutoConfiguration {
 
     private static void write(ObjectMapper om, HttpServletRequest req, HttpServletResponse res, ErrorCode code,
             String message) throws IOException {
-        res.setStatus(code.status().value());
+        res.setStatus(code.httpStatus());
         res.setContentType(MediaType.APPLICATION_JSON_VALUE);
         res.setCharacterEncoding("UTF-8");
         om.writeValue(res.getOutputStream(), ApiError.of(code, message, null, req.getHeader("X-Request-Id")));

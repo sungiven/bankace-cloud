@@ -29,7 +29,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ApiError> business(BusinessException e, WebRequest req) {
-        return respond(e.getCode().code(), e.getCode().status(), e.getMessage(), e.getDetails(), req);
+        return respond(e.getCode().code(), HttpStatus.valueOf(e.getCode().httpStatus()), e.getMessage(), e.getDetails(), req);
     }
 
     @ExceptionHandler(AccessDeniedException.class)
@@ -98,7 +98,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     private ResponseEntity<ApiError> respond(ErrorCode code, String message, Object details, WebRequest req) {
-        return respond(code.code(), code.status(), message, details, req);
+        return respond(code.code(), HttpStatus.valueOf(code.httpStatus()), message, details, req);
     }
 
     private ResponseEntity<ApiError> respond(String code, HttpStatusCode status, String message, Object details,
