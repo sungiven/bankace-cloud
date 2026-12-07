@@ -194,6 +194,7 @@ class FxCase1E2ETest {
         JsonNode approved;
         ConsumerRecord<String, String> booked = null;
         if (KAFKA.isBlank()) {
+            System.out.println("e2e.kafka 未设置，跳过第 7 步 Kafka 断言");
             approved = ok("POST", "/api/treasury/deals/" + dealNo + "/approve", checker, Map.of("comment", "同意"), 200);
         } else {
             try (KafkaConsumer<String, String> consumer = subscribeAtEnd()) {

@@ -40,8 +40,11 @@ BankAce 银行智能应用平台的 **Spring Cloud 微服务实现**（Java 21 /
 | 死信 | Kafka 主题 `bankace.treasury.deal.v1.compliance-monitor.DLT` | 表 `compliance.dead_letter_event` |
 | e2e | `./mvnw -q -Pe2e -pl e2e-tests -am test -De2e.kafka=localhost:9092` | `./mvnw -q -Pe2e -pl e2e-tests -am test` |
 
-不带 `-P` 时构建全部模块（两种形态都产出）。单体与网关都用 8080，**同一时间只能起一种形态**：切换前先停另一种
-（`stop-local.sh` ↔ `stop-monolith.sh`），两个启动脚本检测到 8080 被另一形态占用时会提示。
+不带 `-P` 时构建全部模块（两种形态都产出）。`-Pe2e` 不要与 `-Pmonolith` 组合（e2e profile 自带 common-kafka 与 gateway，
+组合后会多构建这两个模块）；单体 e2e 直接用上表的 `-Pe2e -pl e2e-tests -am`。
+单体与网关都用 8080，**同一时间只能起一种形态**：切换前先停另一种（`stop-local.sh` ↔ `stop-monolith.sh`）。两个启动脚本在起 infra 之前互相检测：
+`run-local.sh` 发现单体 PID 存活、或 8080 被非 run-local 起的网关占用时拒绝启动；`run-monolith.sh` 发现任一 run-local 起的服务 PID 存活、
+或 8080 被占用时拒绝启动。手工启动（无 PID 文件）的网关也会被 `run-local.sh` 视为占用，需先停掉。
 
 **单体与经网关访问的已知差异**（业务行为、路径、报文、错误码、权限矩阵相同）：
 - 没有登录限流：网关对 `/api/iam/auth/login` 的 `RequestRateLimiter`（Redis，5/s、突发 10）单体中不存在；
@@ -78,7 +81,8 @@ bash scripts/stop-monolith.sh                 # 按 logs/bankace-monolith.pid �
 日志 `logs/bankace-monolith.log`。单体配置全在 `apps/bankace-monolith/src/main/resources/application.yml`（不读 Nacos）。
 
 **重置开发库**（破坏性：删除并重建 `iam_db`、`treasury_db`、`compliance_db`、`bankace_db`，下次启动由 Flyway 重新迁移与写种子；
-不带 `--yes` 只打印将删除的库并退出）：
+不带 `--yes` 只打印将删除的库并退出；目标库仍有连接时列出「库 连接数」并拒绝，确需强制断开再加 `--force`。
+compose 项目 `bankace-infra` 被所有 worktree 共用，重置会影响其它 worktree 的开发库）：
 ```bash
 bash scripts/stop-local.sh; bash scripts/stop-monolith.sh
 sg docker -c 'bash scripts/reset-dev-databases.sh --yes'

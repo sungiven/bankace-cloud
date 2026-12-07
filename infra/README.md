@@ -16,7 +16,7 @@ bash infra/keys/gen-jwt-keys.sh                                          # 生�
 | kafka-ui | 8090 | kafbat/kafka-ui（固定 `v1.5.1`，不用 `latest`） |
 
 单体形态（`scripts/run-monolith.sh`）只用 postgres 与 redis，不连 Nacos / Kafka。
-重建开发库（破坏性）：`sg docker -c 'bash scripts/reset-dev-databases.sh --yes'`（不带 `--yes` 只列出将删除的库）。
+重建开发库（破坏性）：`sg docker -c 'bash scripts/reset-dev-databases.sh --yes'`（不带 `--yes` 只列出将删除的库；目标库仍有连接时拒绝，需 `--force`；compose 项目被所有 worktree 共用）。
 
 宿主机已占用 5432/6379，故 PG/Redis 映射到 15432/16379。
 
