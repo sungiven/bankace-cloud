@@ -19,6 +19,7 @@ import com.bankace.treasury.refdata.CurrencyPair;
 import com.bankace.treasury.refdata.CurrencyPairRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 成交前检查（spec §5.6.3，不含报价时效/一致性两项）。检查项按固定顺序返回：
- * 名义 → 起息日 → 余额 → 限额(集团/对手/产品) → 合同 → 偏离。
+ * 名义 → 起息日（过去/非营业日/非即期） → 余额 → 限额(集团/对手/产品) → 合同 → 偏离。
  * 若传入 contractNo 但合同不存在 → TRE-4001；合同未触发时（非居民/卖出/USD 基础/不超阈值）传入的合同号被忽略。
  */
 @Component
@@ -37,6 +38,7 @@ public class PreTradeChecker {
     private static final BigDecimal WARN_RATIO = new BigDecimal("0.8");
     private static final BigDecimal DEV_WARN = new BigDecimal("0.5");
     private static final BigDecimal DEV_BLOCK = new BigDecimal("5");
+    private static final int SPOT_DAYS = 2;
 
     private final CurrencyPairRepository pairs;
     private final CounterpartyRepository counterparties;
@@ -90,6 +92,12 @@ public class PreTradeChecker {
         if (!calendar.isBusinessDay(req.valueDate(), base, term)) {
             block(out, CheckCode.VALUE_DATE_NON_BUSINESS, "起息日不是营业日",
                     Map.of("valueDate", req.valueDate(), "currencies", List.of(base, term)));
+        }
+        // 即期：起息日必须为 业务日 + 2 个共同营业日（base、term 及 '*' 日历）
+        LocalDate spot = calendar.addBusinessDays(props.getBusinessDate(), SPOT_DAYS, base, term);
+        if (!req.valueDate().equals(spot)) {
+            block(out, CheckCode.VALUE_DATE_NOT_SPOT, "起息日不是即期起息日（T+2 营业日）",
+                    Map.of("expected", spot, "actual", req.valueDate()));
         }
 
         // 对手余额：BUY 付 term（对价），SELL 付 base（名义）

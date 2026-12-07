@@ -22,6 +22,17 @@ class BusinessCalendarIT extends AbstractTreasuryIT {
     }
 
     @Test
+    void spotDateSkipsWeekendsAndHolidaysOfEitherCurrency() {
+        assertThat(cal.addBusinessDays(LocalDate.of(2026, 11, 11), 2, "EUR", "USD")).isEqualTo("2026-11-13");
+        assertThat(cal.addBusinessDays(LocalDate.of(2026, 11, 12), 2, "EUR", "USD")).isEqualTo("2026-11-16"); // 跨周末
+        // 07-01(周三) +2：07-02 周四，07-03 USD 假日，07-04/05 周末 → 07-06
+        assertThat(cal.addBusinessDays(LocalDate.of(2026, 7, 1), 2, "EUR", "USD")).isEqualTo("2026-07-06");
+        // 03-19(周四) +2：03-20 周五，03-23 KZT 假日（USD/KZT）→ 03-24；EUR/USD 则为 03-23
+        assertThat(cal.addBusinessDays(LocalDate.of(2026, 3, 19), 2, "USD", "KZT")).isEqualTo("2026-03-24");
+        assertThat(cal.addBusinessDays(LocalDate.of(2026, 3, 19), 2, "EUR", "USD")).isEqualTo("2026-03-23");
+    }
+
+    @Test
     void wildcardHolidayAppliesToAllCurrencies() {
         assertThat(cal.isBusinessDay(LocalDate.of(2026, 1, 1), "EUR")).isFalse();
     }

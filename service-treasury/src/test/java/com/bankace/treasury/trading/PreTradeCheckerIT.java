@@ -74,6 +74,17 @@ class PreTradeCheckerIT extends AbstractTreasuryIT {
                 CheckCode.VALUE_DATE_NON_BUSINESS, CheckLevel.BLOCK)).isTrue();
     }
 
+    @Test
+    void nonSpotValueDateIsBlocked() {
+        // 业务日 2026-11-11(周三) → 即期 2026-11-13(周五)；11-16(周一) 是营业日但非即期
+        List<CheckResult> l = run(req("CITI_FX", Side.BUY, "1000000", "2", LocalDate.of(2026, 11, 16), "SVC-2026-331"));
+        CheckResult r = l.stream().filter(x -> x.code() == CheckCode.VALUE_DATE_NOT_SPOT).findFirst().orElseThrow();
+        assertThat(r.level()).isEqualTo(CheckLevel.BLOCK);
+        assertThat(r.details()).containsEntry("expected", VD).containsEntry("actual", LocalDate.of(2026, 11, 16));
+        assertThat(l).noneMatch(x -> x.code() == CheckCode.VALUE_DATE_NON_BUSINESS
+                || x.code() == CheckCode.VALUE_DATE_IN_PAST);
+    }
+
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @Test
