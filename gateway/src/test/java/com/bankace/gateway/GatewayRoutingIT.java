@@ -173,6 +173,15 @@ class GatewayRoutingIT {
                 .expectBody().jsonPath("$.code").isEqualTo("GW-4290");
     }
 
+    @Test @Order(7)
+    void clientSentRealIpIsOverwrittenWithPeerAddress() throws Exception {
+        web.get().uri("/api/treasury/deals").header(HttpHeaders.AUTHORIZATION, "Bearer " + token())
+                .header("X-Real-IP", "6.6.6.6").exchange().expectStatus().isOk();
+        RecordedRequest req = TREASURY.takeRequest(5, TimeUnit.SECONDS);
+        assertThat(req).isNotNull();
+        assertThat(req.getHeaders().values("X-Real-IP")).containsExactly("127.0.0.1");
+    }
+
     @Test @Order(99)
     void downstreamDownReturns503Fallback() throws Exception {
         TREASURY.shutdown();

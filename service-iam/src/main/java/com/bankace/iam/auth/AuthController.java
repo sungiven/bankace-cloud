@@ -45,10 +45,15 @@ public class AuthController {
         auth.logout(jwt.getId(), jwt.getExpiresAt(), jwt.getSubject(), req == null ? null : req.refreshToken());
     }
 
+    /**
+     * 客户端 IP：只信任网关写入的 X-Real-IP（网关以直连对端地址覆盖客户端自带值），缺失时回退 remote addr。
+     * 不读取 X-Forwarded-For（可被客户端任意伪造）。
+     */
     static String clientIp(HttpServletRequest r) {
-        String xff = r.getHeader("X-Forwarded-For");
-        if (xff != null && !xff.isBlank()) {
-            return xff.split(",")[0].trim();
+        String realIp = r.getHeader("X-Real-IP");
+        if (realIp != null && !realIp.isBlank()) {
+            String v = realIp.trim();
+            return v.length() > 64 ? v.substring(0, 64) : v;
         }
         return r.getRemoteAddr();
     }

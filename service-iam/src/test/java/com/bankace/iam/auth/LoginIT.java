@@ -48,7 +48,8 @@ class LoginIT extends AbstractIamIT {
     @Test
     void wrongPasswordIs401AndLogged() {
         HttpHeaders h = new HttpHeaders();
-        h.add("X-Forwarded-For", "10.1.2.3, 10.9.9.9");
+        h.add("X-Real-IP", "10.1.2.3");
+        h.add("X-Forwarded-For", "10.9.9.9");
         h.add("User-Agent", "it-agent");
         ResponseEntity<JsonNode> res = login("lina", "nope", h);
         assertThat(res.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
@@ -59,6 +60,16 @@ class LoginIT extends AbstractIamIT {
         assertThat(row.get("failure_reason")).isEqualTo("BAD_CREDENTIALS");
         assertThat(row.get("ip")).isEqualTo("10.1.2.3");
         assertThat(row.get("user_agent")).isEqualTo("it-agent");
+    }
+
+    @Test
+    void forwardedForIsIgnoredWithoutRealIp() {
+        HttpHeaders h = new HttpHeaders();
+        h.add("X-Forwarded-For", "6.6.6.6");
+        login("xff_probe", "nope", h);
+        String ip = jdbc.queryForObject(
+                "SELECT ip FROM iam_login_log WHERE username='xff_probe' ORDER BY id DESC LIMIT 1", String.class);
+        assertThat(ip).isNotEqualTo("6.6.6.6").isIn("127.0.0.1", "0:0:0:0:0:0:0:1");
     }
 
     @Test
