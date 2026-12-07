@@ -11,13 +11,19 @@ claude
 
 ---
 
-读 `docs/架构设计.md` 和 `docs/AIFC功能与业务逻辑详解.md`（必要时看 `docs/AIFC-RFP逐条对照表.md` 和微服务架构 PPT）。
-我要用 **Spring Cloud** 从零搭一个微服务 demo 实现这套架构，技术栈与约定见 `CLAUDE.md`。
+读 `CLAUDE.md`、`docs/架构设计.md`、`docs/业务代码分层与可演进规范.md` 和 `README.md`
+（需求细节见 `docs/AIFC功能与业务逻辑详解.md`，必要时看 `docs/AIFC-RFP逐条对照表.md` 和微服务架构 PPT）。
 
-请先用 **brainstorming** 跟我确认范围：
-1. 第一步最小闭环先做哪几个服务（我倾向 infra + common-core + gateway + service-iam + service-treasury）；
-2. 基础设施（Nacos/Kafka/Redis/PostgreSQL）用 docker-compose 怎么起；
-3. 成交联动的 Saga / Outbox 第一版做到什么程度。
+当前状态：
+* 已完成：最小闭环（IAM + Treasury + 网关 + Outbox/Kafka）、合规监控（Compliance 订阅成交事件）、
+  六边形四层化 + 单体/微服务双形态（`apps/bankace-monolith` 与 `apps/app-*` + gateway，同一份业务代码，同一套 e2e）。
+* 开发方式：**单体优先**——先在单体里把业务做对，两种形态都必须能跑；
+  新服务按 `<svc>/<svc>-{domain,application,infra[,infra-kafka]}` 四层落地，并同时接入单体与 `apps/app-<svc>`。
+
+请先用 **brainstorming** 跟我确认下一步：
+1. 按 `docs/架构设计.md` 的演进顺序，下一个服务做哪个、范围到哪；
+2. 它与现有上下文的交互（只经事件或契约，不跨上下文共享事务）；
+3. 两种形态下各自的验证方式（模块测试 + 双形态 e2e）。
 
 确认后再用 **writing-plans** 出实施计划，然后按计划逐任务落地。
 
