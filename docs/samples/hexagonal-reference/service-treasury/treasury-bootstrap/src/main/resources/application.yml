@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: treasury-service
+
+server:
+  port: 8081
+
+# 部署形态开关：monolith（默认）装配本地适配器；distributed 装配 Feign + Kafka 适配器
+app:
+  topology: monolith
