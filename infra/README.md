@@ -12,9 +12,13 @@ bash infra/keys/gen-jwt-keys.sh                                          # 生�
 | redis | 16379 | |
 | nacos | 8848 / 9848 | 控制台 http://localhost:18080 |
 | kafka | 9092 | KRaft 单节点，关闭自动建 topic；`kafka-init` 建 `bankace.treasury.deal.v1`（3 分区） |
-| kafka-ui | 8090 | kafbat/kafka-ui |
+| kafka-ui | 8090 | kafbat/kafka-ui（固定 `v1.5.1`，不用 `latest`） |
 
 宿主机已占用 5432/6379，故 PG/Redis 映射到 15432/16379。
+
+**所有端口只绑定 `127.0.0.1`**：开发栈全部是弱口令/免鉴权（postgres/postgres、Redis 无密码、Nacos Admin 免登录、
+Kafka PLAINTEXT、kafka-ui 无登录），不得暴露到局域网。需要从其它机器访问时请走 SSH 隧道，不要改回 `0.0.0.0`。
+镜像版本均固定；升级 kafka-ui 时改 compose 中的 tag 并 `docker compose -f infra/docker-compose.yml up -d --wait`。
 
 ## Nacos 3 说明
 * 必需环境变量：`NACOS_AUTH_TOKEN`（base64，>=32 字节）、`NACOS_AUTH_IDENTITY_KEY/VALUE`。
