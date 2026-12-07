@@ -11,7 +11,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 @Entity
-@Table(name = "monitoring_rule")
+@Table(schema = "compliance", name = "monitoring_rule")
 public class MonitoringRuleEntity {
     @Id
     private String code;

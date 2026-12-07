@@ -31,13 +31,14 @@ import org.springframework.util.backoff.ExponentialBackOff;
  * {@code kafkaListenerContainerFactory}：Boot 的 {@code KafkaAnnotationDrivenConfiguration} 会把容器中唯一的
  * CommonErrorHandler / RecordInterceptor 挂到默认工厂上。服务若自定义了 CommonErrorHandler 则本配置让位。
  * <p>
- * spring-kafka 是 common-core 的 optional 依赖：Kafka 类型只出现在条件嵌套配置中（沿用 OutboxAutoConfiguration 写法）。
+ * spring-kafka 是 common-kafka 的直接依赖；本配置仍按 {@code @ConditionalOnBean(KafkaTemplate)} 等条件生效，
+ * 引入 common-kafka 但未配置 Kafka 的应用不受影响。
  * <p>
  * 重试语义：业务 / 数据异常按 {@code bankace.consumer.backoff} 有界重试后进死信 {@code <topic>.<groupId>.DLT}；
  * {@link InvalidEventException} 等不可重试异常直接进死信；基础设施异常（见 {@link InfraFailures}）无限重试、永不进死信。
  * <p>
  * <b>新增消费者须知</b>（详见仓库根 README「新增事件消费者清单」）：开启 {@code bankace.consumer.enabled}；
- * 用 {@link com.bankace.common.event.EnvelopeReader} 注册载荷类型；在 {@code @Transactional} 内调用 {@code IdempotentHandler.handleOnce}；
+ * 用 {@link com.bankace.common.event.EnvelopeReader} 注册载荷类型；在 {@code @Transactional} 内调用 {@code IdempotentHandler.handleOnce}（并在 {@code bankace.idempotency.schemas} 配置该消费者的 schema）；
  * 在 kafka-init 预建 DLT 主题（broker 关闭自动建 topic）；只用 String 反序列化（或自备 ByteArray 模板）；
  * 自定义容器工厂或存在多个 RecordInterceptor 时本配置的 bean 不会被自动挂上（静默绕过）。
  */

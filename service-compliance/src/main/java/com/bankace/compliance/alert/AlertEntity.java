@@ -14,7 +14,7 @@ import java.time.Instant;
 
 /** 告警。金额 = 所挂流水 usd_amount 之和；txn_count = 所挂笔数。 */
 @Entity
-@Table(name = "alert")
+@Table(schema = "compliance", name = "alert")
 public class AlertEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

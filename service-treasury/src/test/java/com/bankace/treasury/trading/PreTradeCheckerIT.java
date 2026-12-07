@@ -89,7 +89,7 @@ class PreTradeCheckerIT extends AbstractTreasuryIT {
 
     @Test
     void missingLimitLineIsBlockedFailClosed() {
-        jdbc.update("INSERT INTO counterparty (code, name, bic, resident) VALUES ('NOLIMIT_CP', 'No Limit', 'NOLMUS33', false)");
+        jdbc.update("INSERT INTO treasury.counterparty (code, name, bic, resident) VALUES ('NOLIMIT_CP', 'No Limit', 'NOLMUS33', false)");
         try {
             List<CheckResult> l = run(req("NOLIMIT_CP", Side.BUY, "100", "2", VD, null));
             CheckResult r = l.stream().filter(x -> x.code() == CheckCode.LIMIT_EXCEEDED).findFirst().orElseThrow();
@@ -97,7 +97,7 @@ class PreTradeCheckerIT extends AbstractTreasuryIT {
             assertThat(r.details()).containsEntry("level", "COUNTERPARTY").containsEntry("refKey", "NOLIMIT_CP")
                     .containsEntry("configured", false);
         } finally {
-            jdbc.update("DELETE FROM counterparty WHERE code = 'NOLIMIT_CP'");
+            jdbc.update("DELETE FROM treasury.counterparty WHERE code = 'NOLIMIT_CP'");
         }
     }
 

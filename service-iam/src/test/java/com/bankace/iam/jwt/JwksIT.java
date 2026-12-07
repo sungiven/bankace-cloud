@@ -40,12 +40,12 @@ class JwksIT extends AbstractIamIT {
     @Test
     void seedMatrixMatchesSpec() {
         assertThat(jdbc.queryForObject(
-                "SELECT level FROM iam_role_permission WHERE role_code='RISK_MANAGER' AND module='TREASURY'",
+                "SELECT level FROM iam.iam_role_permission WHERE role_code='RISK_MANAGER' AND module='TREASURY'",
                 String.class)).isEqualTo("APPROVE");
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM iam_role_permission WHERE role_code='SYS_ADMIN' AND level='ADMIN'",
+                "SELECT count(*) FROM iam.iam_role_permission WHERE role_code='SYS_ADMIN' AND level='ADMIN'",
                 Integer.class)).isEqualTo(7);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM iam_role", Integer.class)).isEqualTo(6);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM iam_user", Integer.class)).isEqualTo(6);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM iam.iam_role", Integer.class)).isEqualTo(6);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM iam.iam_user", Integer.class)).isEqualTo(6);
     }
 }

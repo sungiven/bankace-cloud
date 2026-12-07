@@ -6,7 +6,7 @@ import java.time.Instant;
 
 /** 限额占用流水（本步只有 CONSUME；RELEASE 由后续清算/到期步骤引入）。 */
 @Entity
-@Table(name = "limit_usage")
+@Table(schema = "treasury", name = "limit_usage")
 public class LimitUsageEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

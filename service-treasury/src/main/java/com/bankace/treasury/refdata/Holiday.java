@@ -9,7 +9,7 @@ import java.time.LocalDate;
 import java.util.Objects;
 
 @Entity
-@Table(name = "holiday")
+@Table(schema = "treasury", name = "holiday")
 @IdClass(Holiday.Key.class)
 public class Holiday {
     @Id

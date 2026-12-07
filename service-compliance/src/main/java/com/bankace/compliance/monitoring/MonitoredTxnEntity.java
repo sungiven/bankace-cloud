@@ -12,7 +12,7 @@ import java.time.LocalDate;
 
 /** 监控流水：每笔被监控的成交一行（{@code source_ref} 唯一）。 */
 @Entity
-@Table(name = "monitored_txn")
+@Table(schema = "compliance", name = "monitored_txn")
 public class MonitoredTxnEntity {
     public static final String SOURCE_FX_DEAL = "FX_DEAL";
 

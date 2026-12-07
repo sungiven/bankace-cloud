@@ -15,7 +15,7 @@ spring:
         namespace: dev
         group: BANKACE
   flyway:
-    locations: classpath:db/migration,classpath:db/common,classpath:db/kafka/outbox
+    enabled: false   # 由 bankace.flyway.modules 按模块迁移（common-core ModuleMigrations）
   jpa:
     open-in-view: false
     hibernate:
@@ -33,6 +33,13 @@ server:
   port: 8082
 
 bankace:
+  flyway:
+    modules:
+      - name: treasury
+        schema: treasury
+        locations: [classpath:db/treasury, classpath:db/common/processed, classpath:db/kafka/outbox]
+  outbox:
+    schema: treasury
   business-date: 2026-11-11
   security:
     public-paths:

@@ -1,6 +1,5 @@
 package com.bankace.common.outbox;
 
-import com.bankace.common.idempotency.IdempotentHandler;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -16,8 +15,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Outbox / 幂等自动配置。Kafka、JDBC 均为 optional 依赖：相关类型只出现在条件嵌套配置里，
- * 缺少对应 jar 的服务不会触发 NoClassDefFoundError。
+ * Outbox 自动配置。相关类型只出现在条件嵌套配置里，缺少对应 jar / bean 时不会触发 NoClassDefFoundError。
+ * 启用 outbox（{@code bankace.outbox.enabled}，默认 true）时必须配置 {@code bankace.outbox.schema}。
+ * 消费幂等 {@code IdempotentHandler} 由 common-core 的 {@code IdempotencyAutoConfiguration} 注册。
  */
 @AutoConfiguration(afterName = {
         "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration",
@@ -33,15 +33,9 @@ public class OutboxAutoConfiguration {
     static class JdbcSupportConfiguration {
         @Bean
         @ConditionalOnMissingBean
-        IdempotentHandler idempotentHandler(JdbcTemplate jdbc) {
-            return new IdempotentHandler(jdbc);
-        }
-
-        @Bean
-        @ConditionalOnMissingBean
         @ConditionalOnProperty(prefix = "bankace.outbox", name = "enabled", matchIfMissing = true)
-        OutboxPublisher outboxPublisher(JdbcTemplate jdbc) {
-            return new OutboxPublisher(jdbc);
+        OutboxPublisher outboxPublisher(JdbcTemplate jdbc, OutboxProperties props) {
+            return new OutboxPublisher(jdbc, props.getSchema());
         }
     }
 

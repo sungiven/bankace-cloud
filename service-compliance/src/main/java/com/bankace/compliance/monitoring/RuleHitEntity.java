@@ -13,7 +13,7 @@ import org.hibernate.type.SqlTypes;
 
 /** 规则命中记录（含仅记录类）；写入走 {@link RuleHitRepository#insertIgnore}，唯一 (txn_id, rule_code)。 */
 @Entity
-@Table(name = "rule_hit")
+@Table(schema = "compliance", name = "rule_hit")
 public class RuleHitEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

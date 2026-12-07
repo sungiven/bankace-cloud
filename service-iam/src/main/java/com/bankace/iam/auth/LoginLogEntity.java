@@ -9,7 +9,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 
 @Entity
-@Table(name = "iam_login_log")
+@Table(schema = "iam", name = "iam_login_log")
 public class LoginLogEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

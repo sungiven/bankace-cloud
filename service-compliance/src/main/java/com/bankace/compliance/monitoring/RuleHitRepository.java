@@ -11,7 +11,7 @@ public interface RuleHitRepository extends JpaRepository<RuleHitEntity, Long> {
 
     /** 写命中记录；同 (txn_id, rule_code) 已存在则忽略。 */
     @Modifying
-    @Query(value = "INSERT INTO rule_hit (txn_id, rule_code, details) "
+    @Query(value = "INSERT INTO compliance.rule_hit (txn_id, rule_code, details) "
             + "VALUES (:txnId, :ruleCode, CAST(:details AS jsonb)) ON CONFLICT DO NOTHING", nativeQuery = true)
     int insertIgnore(@Param("txnId") long txnId, @Param("ruleCode") String ruleCode,
                      @Param("details") String detailsJson);

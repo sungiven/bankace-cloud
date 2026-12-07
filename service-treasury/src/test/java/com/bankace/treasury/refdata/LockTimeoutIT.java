@@ -24,7 +24,7 @@ class LockTimeoutIT extends AbstractTreasuryIT {
         try (Connection holder = dataSource.getConnection()) {
             holder.setAutoCommit(false);
             try (Statement st = holder.createStatement()) {
-                st.execute("SELECT * FROM nostro_account WHERE currency = 'USD' FOR UPDATE");
+                st.execute("SELECT * FROM treasury.nostro_account WHERE currency = 'USD' FOR UPDATE");
             }
             long t0 = System.nanoTime();
             assertThatThrownBy(() -> new TransactionTemplate(txm)

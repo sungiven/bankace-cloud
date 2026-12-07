@@ -7,7 +7,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 
 @Entity
-@Table(name = "iam_user")
+@Table(schema = "iam", name = "iam_user")
 public class UserEntity {
     @Id
     private String id;

@@ -63,27 +63,27 @@ class RefreshLogoutIT extends AbstractIamIT {
     @Test
     void refreshForDisabledUserIsRejected() {
         String rt = login("lina").get("refreshToken").asText();
-        jdbc.update("UPDATE iam_user SET status='DISABLED' WHERE username='lina'");
+        jdbc.update("UPDATE iam.iam_user SET status='DISABLED' WHERE username='lina'");
         try {
             ResponseEntity<JsonNode> r = refresh(rt);
             assertThat(r.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
             assertThat(r.getBody().get("code").asText()).isEqualTo("IAM-1002");
         } finally {
-            jdbc.update("UPDATE iam_user SET status='ACTIVE' WHERE username='lina'");
+            jdbc.update("UPDATE iam.iam_user SET status='ACTIVE' WHERE username='lina'");
         }
     }
 
     @Test
     void refreshReflectsCurrentRoles() throws Exception {
         String rt = login("chenming").get("refreshToken").asText();
-        jdbc.update("INSERT INTO iam_user_role (user_id, role_code) "
-                + "SELECT id, 'OPERATIONS' FROM iam_user WHERE username='chenming'");
+        jdbc.update("INSERT INTO iam.iam_user_role (user_id, role_code) "
+                + "SELECT id, 'OPERATIONS' FROM iam.iam_user WHERE username='chenming'");
         try {
             String at = refresh(rt).getBody().get("accessToken").asText();
             assertThat(SignedJWT.parse(at).getJWTClaimsSet().getStringListClaim("roles")).contains("OPERATIONS");
         } finally {
-            jdbc.update("DELETE FROM iam_user_role WHERE role_code='OPERATIONS' "
-                    + "AND user_id=(SELECT id FROM iam_user WHERE username='chenming')");
+            jdbc.update("DELETE FROM iam.iam_user_role WHERE role_code='OPERATIONS' "
+                    + "AND user_id=(SELECT id FROM iam.iam_user WHERE username='chenming')");
         }
     }
 

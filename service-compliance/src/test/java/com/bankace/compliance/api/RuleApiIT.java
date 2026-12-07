@@ -26,7 +26,7 @@ class RuleApiIT extends AbstractApiIT {
     }
 
     private long txnCount(String subject) {
-        return jdbc.queryForObject("select count(*) from monitored_txn where subject_code = ?", Long.class, subject);
+        return jdbc.queryForObject("select count(*) from compliance.monitored_txn where subject_code = ?", Long.class, subject);
     }
 
     @Test
@@ -53,7 +53,7 @@ class RuleApiIT extends AbstractApiIT {
             String subject = unique();
             sendLargeDeal(subject, "FX-RULE-" + UUID.randomUUID().toString().substring(0, 10));
             await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(txnCount(subject)).isEqualTo(1));
-            assertThat(jdbc.queryForObject("select count(*) from alert where subject_code = ?", Long.class, subject))
+            assertThat(jdbc.queryForObject("select count(*) from compliance.alert where subject_code = ?", Long.class, subject))
                     .isZero();
         } finally {
             call(zhaomin, HttpMethod.PUT, "/rules/R-LARGE", Map.of("enabled", enabled, "params", original));

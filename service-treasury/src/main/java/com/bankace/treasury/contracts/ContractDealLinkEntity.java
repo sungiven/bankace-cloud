@@ -10,7 +10,7 @@ import java.util.Objects;
 
 /** 合同—成交关联（批准时回填）。 */
 @Entity
-@Table(name = "contract_deal_link")
+@Table(schema = "treasury", name = "contract_deal_link")
 @IdClass(ContractDealLinkEntity.Key.class)
 public class ContractDealLinkEntity {
     @Id

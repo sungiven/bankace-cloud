@@ -80,7 +80,7 @@ abstract class AbstractApiIT extends AbstractComplianceIT {
     }
 
     protected long insertTxn(String sourceRef, String subject, String usd) {
-        return jdbc.queryForObject("insert into monitored_txn (source_ref, source_type, subject_code, trade_date, "
+        return jdbc.queryForObject("insert into compliance.monitored_txn (source_ref, source_type, subject_code, trade_date, "
                 + "side, pair, notional, notional_ccy, usd_amount) values (?, 'FX_DEAL', ?, date '2026-12-07', "
                 + "'BUY', 'EUR/USD', ?::numeric, 'EUR', ?::numeric) returning id", Long.class,
                 sourceRef, subject, usd, usd);
@@ -90,11 +90,11 @@ abstract class AbstractApiIT extends AbstractComplianceIT {
     protected String newAlert(String subject, String rule, String usd) {
         String alertNo = "ALT-IT-" + UUID.randomUUID().toString().substring(0, 10);
         long txn = insertTxn("SRC-" + alertNo, subject, usd);
-        long id = jdbc.queryForObject("insert into alert (alert_no, rule_code, subject_code, severity, status, "
+        long id = jdbc.queryForObject("insert into compliance.alert (alert_no, rule_code, subject_code, severity, status, "
                 + "total_usd_amount, txn_count) values (?, ?, ?, 'MEDIUM', 'OPEN', ?::numeric, 1) returning id",
                 Long.class, alertNo, rule, subject, usd);
-        jdbc.update("insert into alert_txn (alert_id, txn_id) values (?, ?)", id, txn);
-        jdbc.update("insert into alert_action (alert_id, action, actor_id, actor_name, role, comment) "
+        jdbc.update("insert into compliance.alert_txn (alert_id, txn_id) values (?, ?)", id, txn);
+        jdbc.update("insert into compliance.alert_action (alert_id, action, actor_id, actor_name, role, comment) "
                 + "values (?, 'CREATE', 'system', 'system', 'SYSTEM', 'seed')", id);
         return alertNo;
     }
@@ -104,6 +104,6 @@ abstract class AbstractApiIT extends AbstractComplianceIT {
     }
 
     protected String status(String alertNo) {
-        return jdbc.queryForObject("select status from alert where alert_no = ?", String.class, alertNo);
+        return jdbc.queryForObject("select status from compliance.alert where alert_no = ?", String.class, alertNo);
     }
 }

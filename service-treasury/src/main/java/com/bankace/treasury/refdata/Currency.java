@@ -6,7 +6,7 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 
 @Entity
-@Table(name = "currency")
+@Table(schema = "treasury", name = "currency")
 public class Currency {
     @Id
     private String code;

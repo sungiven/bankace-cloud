@@ -5,7 +5,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 @Entity
-@Table(name = "journal_entry")
+@Table(schema = "treasury", name = "journal_entry")
 public class JournalEntryEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -82,7 +82,7 @@ class MonitoringIT extends AbstractComplianceIT {
     }
 
     private long txnCount(String subject) {
-        return jdbc.queryForObject("select count(*) from monitored_txn where subject_code = ?", Long.class, subject);
+        return jdbc.queryForObject("select count(*) from compliance.monitored_txn where subject_code = ?", Long.class, subject);
     }
 
     private void awaitTxns(String subject, long n) {
@@ -90,22 +90,22 @@ class MonitoringIT extends AbstractComplianceIT {
     }
 
     private List<Map<String, Object>> alerts(String subject, String rule) {
-        return jdbc.queryForList("select * from alert where subject_code = ? and rule_code = ? order by id",
+        return jdbc.queryForList("select * from compliance.alert where subject_code = ? and rule_code = ? order by id",
                 subject, rule);
     }
 
     private long hits(String sourceRef, String rule) {
-        return jdbc.queryForObject("select count(*) from rule_hit h join monitored_txn t on t.id = h.txn_id "
+        return jdbc.queryForObject("select count(*) from compliance.rule_hit h join compliance.monitored_txn t on t.id = h.txn_id "
                 + "where t.source_ref = ? and h.rule_code = ?", Long.class, sourceRef, rule);
     }
 
     private List<String> attachedRefs(long alertId) {
-        return jdbc.queryForList("select t.source_ref from alert_txn x join monitored_txn t on t.id = x.txn_id "
+        return jdbc.queryForList("select t.source_ref from compliance.alert_txn x join compliance.monitored_txn t on t.id = x.txn_id "
                 + "where x.alert_id = ? order by t.id", String.class, alertId);
     }
 
     private List<String> actions(long alertId) {
-        return jdbc.queryForList("select action from alert_action where alert_id = ? order by id", String.class,
+        return jdbc.queryForList("select action from compliance.alert_action where alert_id = ? order by id", String.class,
                 alertId);
     }
 
@@ -164,7 +164,7 @@ class MonitoringIT extends AbstractComplianceIT {
         assertThat(hits(no, "R-ROUND")).isEqualTo(1);
         assertThat(alerts(subject, "R-ROUND")).isEmpty();
 
-        Map<String, Object> txn = jdbc.queryForMap("select * from monitored_txn where source_ref = ?", no);
+        Map<String, Object> txn = jdbc.queryForMap("select * from compliance.monitored_txn where source_ref = ?", no);
         assertThat(txn.get("source_type")).isEqualTo("FX_DEAL");
         assertThat(txn.get("notional_ccy")).isEqualTo("EUR");
         assertThat(txn.get("trade_date").toString()).isEqualTo("2026-12-07");
@@ -182,7 +182,7 @@ class MonitoringIT extends AbstractComplianceIT {
         sendEnvelope(no, bookedJson(UUID.randomUUID(), deal(fence, subject, "10", "10", TRADE_DATE, null)));
         awaitTxns(subject, 2);
 
-        assertThat(jdbc.queryForObject("select count(*) from monitored_txn where source_ref = ?", Long.class, no))
+        assertThat(jdbc.queryForObject("select count(*) from compliance.monitored_txn where source_ref = ?", Long.class, no))
                 .isEqualTo(1);
         assertThat(alerts(subject, "R-LARGE")).hasSize(1);
         assertThat(hits(no, "R-LARGE")).isEqualTo(1);
@@ -228,7 +228,7 @@ class MonitoringIT extends AbstractComplianceIT {
     }
 
     private void closedAlertIsNotReusedAndOldTxnsNotReattached(String subject, long closedId) {
-        jdbc.update("update alert set status = 'CLOSED' where id = ?", closedId);
+        jdbc.update("update compliance.alert set status = 'CLOSED' where id = ?", closedId);
         String fifth = sendBooked(subject, "980000", "980000");
         awaitTxns(subject, 5);
 
@@ -288,7 +288,7 @@ class MonitoringIT extends AbstractComplianceIT {
         // 同 key 随后的 DealBooked 正常处理 → 位点已越过 DealSubmitted
         sendEnvelope(no, bookedJson(UUID.randomUUID(), deal(no, subject, "500", "500", TRADE_DATE, null)));
         awaitTxns(subject, 1);
-        assertThat(jdbc.queryForObject("select count(*) from processed_event where event_id = ?", Long.class,
+        assertThat(jdbc.queryForObject("select count(*) from compliance.processed_event where event_id = ?", Long.class,
                 submittedId)).isZero();
     }
 
@@ -343,14 +343,14 @@ class MonitoringIT extends AbstractComplianceIT {
     @Test
     void ruleWithCorruptParamsIsSkippedOthersStillRun() {
         String subject = subject();
-        jdbc.update("update monitoring_rule set params = '{\"multiple\": -1}'::jsonb where code = 'R-ROUND'");
+        jdbc.update("update compliance.monitoring_rule set params = '{\"multiple\": -1}'::jsonb where code = 'R-ROUND'");
         try {
             String no = sendBooked(subject, "1085000", "1000000");
             awaitTxns(subject, 1);
             assertThat(alerts(subject, "R-LARGE")).hasSize(1);
             assertThat(hits(no, "R-ROUND")).isZero();
         } finally {
-            jdbc.update("update monitoring_rule set params = '{\"multiple\": 100000}'::jsonb where code = 'R-ROUND'");
+            jdbc.update("update compliance.monitoring_rule set params = '{\"multiple\": 100000}'::jsonb where code = 'R-ROUND'");
         }
     }
 
@@ -361,7 +361,7 @@ class MonitoringIT extends AbstractComplianceIT {
         sendEnvelope(no, bookedJson(UUID.randomUUID(),
                 deal(no, subject, "500", "500", null, Instant.parse("2026-11-10T20:30:00Z"))));
         awaitTxns(subject, 1);
-        assertThat(jdbc.queryForObject("select trade_date from monitored_txn where source_ref = ?",
+        assertThat(jdbc.queryForObject("select trade_date from compliance.monitored_txn where source_ref = ?",
                 LocalDate.class, no)).isEqualTo(LocalDate.of(2026, 11, 11));
     }
 }

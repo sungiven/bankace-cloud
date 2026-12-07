@@ -14,12 +14,19 @@ spring:
       config:
         namespace: dev
         group: BANKACE
+  flyway:
+    enabled: false   # 由 bankace.flyway.modules 按模块迁移（common-core ModuleMigrations）
   jpa:
     open-in-view: false
     hibernate:
       ddl-auto: validate
 
 bankace:
+  flyway:
+    modules:
+      - name: iam
+        schema: iam
+        locations: [classpath:db/iam, classpath:db/common/processed]
   outbox:
     enabled: false   # IAM 不发布领域事件，无 outbox 表
   security:

@@ -20,13 +20,15 @@ class SchemaAndSeedIT extends AbstractComplianceIT {
     @Test
     void contextStartsAndMigrationsApply() {
         for (String t : new String[]{"monitored_txn", "monitoring_rule", "rule_hit", "alert", "alert_txn",
-                "alert_action", "processed_event", "outbox_event"}) {
-            assertThat(jdbc.queryForObject("select count(*) from " + t, Long.class)).isNotNull();
+                "alert_action", "processed_event"}) {
+            assertThat(jdbc.queryForObject("select count(*) from compliance." + t, Long.class)).isNotNull();
         }
+        // compliance 不发布领域事件（bankace.outbox.enabled=false），按模块迁移后不再建 outbox_event
+        assertThat(jdbc.queryForObject("select to_regclass('compliance.outbox_event') is null", Boolean.class)).isTrue();
         // 容器为整个测试 JVM 共享，其它 IT 可能已消耗序列：只断言序列存在且递增
-        long first = jdbc.queryForObject("select nextval('alert_no_seq')", Long.class);
+        long first = jdbc.queryForObject("select nextval('compliance.alert_no_seq')", Long.class);
         assertThat(first).isPositive();
-        assertThat(jdbc.queryForObject("select nextval('alert_no_seq')", Long.class)).isEqualTo(first + 1);
+        assertThat(jdbc.queryForObject("select nextval('compliance.alert_no_seq')", Long.class)).isEqualTo(first + 1);
     }
 
     @Test

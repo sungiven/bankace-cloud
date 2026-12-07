@@ -1,5 +1,6 @@
 package com.bankace.common.outbox;
 
+import com.bankace.common.persistence.SchemaNames;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
@@ -19,7 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * {@code pg_try_advisory_xact_lock}：同一时刻只有一个实例在发送，避免同 key 的不同行被并发发送。
  * <p>同 topic+msg_key 严格按 seq 保序（队头阻塞）：只有“其前面没有未 SENT 行”的 PENDING 行才会被选中，
  * 因此前一条退避中/FAILED 时，后续同 key 事件不会越过它。FAILED 行会一直阻塞其 key，直到运维处理，例如：
- * <pre>UPDATE outbox_event SET status='PENDING', attempts=0, next_attempt_at=now()
+ * <pre>UPDATE &lt;schema&gt;.outbox_event SET status='PENDING', attempts=0, next_attempt_at=now()
  *  WHERE status='FAILED' AND topic=? AND msg_key=?;</pre>
  * （确认放弃该事件则改为 status='SENT'。）
  * <p>顺序依据 seq（序号分配顺序）：同一聚合的写事务必须由调用方串行化（如对聚合行加悲观/乐观锁），
@@ -39,6 +40,8 @@ public class OutboxRelay {
     private final TransactionTemplate tx;
     private final KafkaTemplate<String, String> kafka;
     private final OutboxProperties props;
+    /** schema 限定的表名（{@code bankace.outbox.schema}，已校验）。 */
+    private final String table;
 
     public OutboxRelay(JdbcTemplate jdbc, TransactionTemplate tx, KafkaTemplate<String, String> kafka,
                        OutboxProperties props) {
@@ -46,6 +49,7 @@ public class OutboxRelay {
         this.tx = tx;
         this.kafka = kafka;
         this.props = props;
+        this.table = SchemaNames.require(props.getSchema(), "bankace.outbox.schema") + ".outbox_event";
     }
 
     @Scheduled(fixedDelayString = "${bankace.outbox.poll-interval:500ms}")
@@ -73,8 +77,8 @@ public class OutboxRelay {
         }
         List<Row> rows = jdbc.query(
                 "SELECT o.id, o.topic, o.msg_key, o.event_type, o.payload::text AS payload, o.attempts, "
-                        + "o.payload->>'traceId' AS trace_id FROM outbox_event o WHERE o.status = 'PENDING' AND o.next_attempt_at <= now() "
-                        + "AND NOT EXISTS (SELECT 1 FROM outbox_event e WHERE e.topic = o.topic "
+                        + "o.payload->>'traceId' AS trace_id FROM " + table + " o WHERE o.status = 'PENDING' AND o.next_attempt_at <= now() "
+                        + "AND NOT EXISTS (SELECT 1 FROM " + table + " e WHERE e.topic = o.topic "
                         + "AND e.msg_key = o.msg_key AND e.seq < o.seq AND e.status <> 'SENT') "
                         + "ORDER BY o.seq LIMIT ? FOR UPDATE OF o SKIP LOCKED",
                 (rs, i) -> new Row(rs.getObject("id", UUID.class), rs.getString("topic"),
@@ -91,7 +95,7 @@ public class OutboxRelay {
                     rec.headers().add("traceId", r.traceId().getBytes(StandardCharsets.UTF_8));
                 }
                 kafka.send(rec).get(props.getSendTimeout().toMillis(), TimeUnit.MILLISECONDS);
-                jdbc.update("UPDATE outbox_event SET status = 'SENT', sent_at = now(), last_error = NULL "
+                jdbc.update("UPDATE " + table + " SET status = 'SENT', sent_at = now(), last_error = NULL "
                         + "WHERE id = ?", r.id());
                 sent++;
             } catch (InterruptedException e) {
@@ -116,14 +120,14 @@ public class OutboxRelay {
         if (attempts >= props.getMaxAttempts()) {
             log.error("Outbox 事件超过最大重试次数，标记 FAILED: id={}, topic={}, type={}, attempts={}, error={}",
                     r.id(), r.topic(), r.eventType(), attempts, err);
-            jdbc.update("UPDATE outbox_event SET status = 'FAILED', attempts = ?, last_error = ? WHERE id = ?",
+            jdbc.update("UPDATE " + table + " SET status = 'FAILED', attempts = ?, last_error = ? WHERE id = ?",
                     attempts, err, r.id());
             return;
         }
         long delayMs = backoff(r.attempts()).toMillis();
         log.warn("Outbox 发送失败，{}ms 后重试: id={}, attempts={}, error={}", delayMs, r.id(), attempts, err);
         // 用数据库时间计算，避免 JVM 与 DB 时钟偏差扭曲退避
-        jdbc.update("UPDATE outbox_event SET attempts = ?, "
+        jdbc.update("UPDATE " + table + " SET attempts = ?, "
                         + "next_attempt_at = now() + (?::bigint) * interval '1 millisecond', last_error = ? WHERE id = ?",
                 attempts, delayMs, err, r.id());
     }

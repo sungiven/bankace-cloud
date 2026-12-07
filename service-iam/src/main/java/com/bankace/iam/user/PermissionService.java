@@ -18,7 +18,7 @@ public class PermissionService {
     }
 
     public List<String> rolesOf(String userId) {
-        return jdbc.queryForList("SELECT role_code FROM iam_user_role WHERE user_id = ? ORDER BY role_code",
+        return jdbc.queryForList("SELECT role_code FROM iam.iam_user_role WHERE user_id = ? ORDER BY role_code",
                 String.class, userId);
     }
 
@@ -29,7 +29,7 @@ public class PermissionService {
             return result;
         }
         String in = String.join(",", roles.stream().map(r -> "?").toList());
-        jdbc.query("SELECT module, level FROM iam_role_permission WHERE role_code IN (" + in + ")", rs -> {
+        jdbc.query("SELECT module, level FROM iam.iam_role_permission WHERE role_code IN (" + in + ")", rs -> {
             Module m = Module.valueOf(rs.getString("module"));
             PermissionLevel l = PermissionLevel.valueOf(rs.getString("level"));
             if (l != PermissionLevel.NONE) {
@@ -44,11 +44,11 @@ public class PermissionService {
     /** 全部角色的完整矩阵（7 个模块全列，缺省 NONE）。 */
     public List<RoleMatrix> matrix() {
         Map<String, RoleMatrix> out = new java.util.LinkedHashMap<>();
-        jdbc.query("SELECT code, name FROM iam_role ORDER BY code", rs -> {
+        jdbc.query("SELECT code, name FROM iam.iam_role ORDER BY code", rs -> {
             out.put(rs.getString("code"),
                     new RoleMatrix(rs.getString("code"), rs.getString("name"), allNone()));
         });
-        jdbc.query("SELECT role_code, module, level FROM iam_role_permission", rs -> {
+        jdbc.query("SELECT role_code, module, level FROM iam.iam_role_permission", rs -> {
             RoleMatrix m = out.get(rs.getString("role_code"));
             if (m != null) {
                 m.permissions().put(Module.valueOf(rs.getString("module")), PermissionLevel.valueOf(rs.getString("level")));

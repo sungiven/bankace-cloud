@@ -15,7 +15,7 @@ spring:
         namespace: dev
         group: BANKACE
   flyway:
-    locations: classpath:db/migration,classpath:db/common,classpath:db/kafka/outbox
+    enabled: false   # 由 bankace.flyway.modules 按模块迁移（common-core ModuleMigrations）
   jpa:
     open-in-view: false
     hibernate:
@@ -37,6 +37,14 @@ server:
   port: 8083
 
 bankace:
+  flyway:
+    modules:
+      - name: compliance
+        schema: compliance
+        # 不含 db/kafka/outbox：compliance 不发布领域事件（bankace.outbox.enabled=false）
+        locations: [classpath:db/compliance, classpath:db/common/processed]
+  idempotency:
+    schemas: { compliance-monitor: compliance }   # 消费者名 → schema
   outbox:
     enabled: false
   consumer:

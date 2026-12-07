@@ -21,7 +21,7 @@ public interface AlertRepository extends JpaRepository<AlertEntity, Long> {
     List<AlertEntity> findForUpdate(@Param("rule") String ruleCode, @Param("subject") String subjectCode,
                                     @Param("statuses") Collection<AlertStatus> statuses);
 
-    @Query(value = "select nextval('alert_no_seq')", nativeQuery = true)
+    @Query(value = "select nextval('compliance.alert_no_seq')", nativeQuery = true)
     long nextAlertSeq();
 
     /** 按告警编号加行锁（FOR UPDATE）——状态变更的入口。 */

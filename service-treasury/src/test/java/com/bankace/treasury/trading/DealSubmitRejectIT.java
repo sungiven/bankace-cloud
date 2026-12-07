@@ -73,14 +73,14 @@ class DealSubmitRejectIT extends AbstractTreasuryIT {
         assertThat(no).matches("^FX-2026-\\d+$");
         assertThat(s.getBody().get("status")).isEqualTo("PENDING_REVIEW");
         assertThat(((List) s.getBody().get("audit"))).hasSize(1);
-        assertThat(jdbc.queryForObject("select count(*) from deal_audit where deal_no=? and action='SUBMIT'",
+        assertThat(jdbc.queryForObject("select count(*) from treasury.deal_audit where deal_no=? and action='SUBMIT'",
                 Integer.class, no)).isEqualTo(1);
         assertThat(jdbc.queryForObject(
-                "select count(*) from outbox_event where msg_key=? and event_type='DealSubmitted' and topic='bankace.treasury.deal.v1'",
+                "select count(*) from treasury.outbox_event where msg_key=? and event_type='DealSubmitted' and topic='bankace.treasury.deal.v1'",
                 Integer.class, no)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("select role from deal_audit where deal_no=? and action='SUBMIT'",
+        assertThat(jdbc.queryForObject("select role from treasury.deal_audit where deal_no=? and action='SUBMIT'",
                 String.class, no)).isEqualTo("TRADER");
-        assertThat(jdbc.queryForObject("select maker_id from deal where deal_no=?", String.class, no))
+        assertThat(jdbc.queryForObject("select maker_id from treasury.deal where deal_no=?", String.class, no))
                 .isEqualTo("U-chenming");
     }
 
@@ -96,7 +96,7 @@ class DealSubmitRejectIT extends AbstractTreasuryIT {
         assertThat(s.getHeaders().getFirst("X-Request-Id")).isEqualTo("it-trace-42");
         String no = (String) s.getBody().get("dealNo");
         assertThat(jdbc.queryForObject(
-                "select payload->>'traceId' from outbox_event where msg_key=? and event_type='DealSubmitted'",
+                "select payload->>'traceId' from treasury.outbox_event where msg_key=? and event_type='DealSubmitted'",
                 String.class, no)).isEqualTo("it-trace-42");
     }
 
@@ -109,7 +109,7 @@ class DealSubmitRejectIT extends AbstractTreasuryIT {
         assertThat(again.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
         assertThat(again.getBody().get("code")).isEqualTo("TRE-4221");
         assertThat(detailCodes(again)).contains("QUOTE_EXPIRED");
-        assertThat(jdbc.queryForObject("select count(*) from deal where notional=1100", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from treasury.deal where notional=1100", Integer.class)).isEqualTo(1);
     }
 
     @Test
@@ -166,7 +166,7 @@ class DealSubmitRejectIT extends AbstractTreasuryIT {
         ResponseEntity<Map> r = post(maker, "/deals/" + no + "/reject", Map.of("reason", "x"));
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(r.getBody().get("code")).isEqualTo("TRE-4031");
-        assertThat(jdbc.queryForObject("select status from deal where deal_no=?", String.class, no))
+        assertThat(jdbc.queryForObject("select status from treasury.deal where deal_no=?", String.class, no))
                 .isEqualTo("PENDING_REVIEW");
     }
 
@@ -180,9 +180,9 @@ class DealSubmitRejectIT extends AbstractTreasuryIT {
         assertThat(ok.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(ok.getBody().get("status")).isEqualTo("REJECTED");
         assertThat(jdbc.queryForObject(
-                "select count(*) from outbox_event where msg_key=? and event_type='DealRejected'", Integer.class, no))
+                "select count(*) from treasury.outbox_event where msg_key=? and event_type='DealRejected'", Integer.class, no))
                 .isEqualTo(1);
-        assertThat(jdbc.queryForObject("select count(*) from deal_audit where deal_no=? and action='REJECT'",
+        assertThat(jdbc.queryForObject("select count(*) from treasury.deal_audit where deal_no=? and action='REJECT'",
                 Integer.class, no)).isEqualTo(1);
     }
 

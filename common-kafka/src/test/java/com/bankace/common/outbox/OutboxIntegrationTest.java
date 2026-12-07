@@ -40,8 +40,16 @@ import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.utility.DockerImageName;
 
 @SpringBootTest(classes = OutboxIntegrationTest.App.class, webEnvironment = SpringBootTest.WebEnvironment.NONE,
-        properties = {"spring.flyway.locations=classpath:db/kafka/outbox,classpath:db/common", "bankace.outbox.poll-interval=1h"})
+        properties = {"spring.flyway.enabled=false",
+                "bankace.flyway.modules[0].name=outbox-it",
+                "bankace.flyway.modules[0].schema=" + OutboxIntegrationTest.SCHEMA,
+                "bankace.flyway.modules[0].locations=classpath:db/kafka/outbox",
+                "bankace.outbox.schema=" + OutboxIntegrationTest.SCHEMA,
+                "bankace.outbox.poll-interval=1h"})
 class OutboxIntegrationTest {
+
+    /** 测试用 outbox schema。 */
+    static final String SCHEMA = "outbox_it";
 
     @SpringBootConfiguration
     @EnableAutoConfiguration
@@ -71,7 +79,7 @@ class OutboxIntegrationTest {
 
     @BeforeEach
     void clean() {
-        jdbc.update("DELETE FROM outbox_event");
+        jdbc.update("DELETE FROM outbox_it.outbox_event");
     }
 
     private EventEnvelope<Map<String, String>> event() {
@@ -79,7 +87,7 @@ class OutboxIntegrationTest {
     }
 
     private String status(UUID id) {
-        return jdbc.queryForObject("SELECT status FROM outbox_event WHERE id = ?", String.class, id);
+        return jdbc.queryForObject("SELECT status FROM outbox_it.outbox_event WHERE id = ?", String.class, id);
     }
 
     @Test
@@ -95,7 +103,7 @@ class OutboxIntegrationTest {
             publisher.publish("t.test", "k", event());
             throw new IllegalStateException("boom");
         })).isInstanceOf(IllegalStateException.class);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_event", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_it.outbox_event", Long.class)).isZero();
     }
 
     @Test
@@ -137,11 +145,27 @@ class OutboxIntegrationTest {
     }
 
     @SuppressWarnings("unchecked")
+    private static OutboxProperties newProps() {
+        OutboxProperties props = new OutboxProperties();
+        props.setSchema(SCHEMA);
+        return props;
+    }
+
+    @Test
+    void schemaIsRequiredAndValidated() {
+        assertThatThrownBy(() -> new OutboxPublisher(jdbc, null)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("bankace.outbox.schema");
+        assertThatThrownBy(() -> new OutboxPublisher(jdbc, "Bad-Schema")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new OutboxRelay(jdbc, new TransactionTemplate(txm), mockFailingKafka(),
+                new OutboxProperties())).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("bankace.outbox.schema");
+    }
+
     private OutboxRelay failingRelay(int maxAttempts) {
         KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
         when(kafka.send(any(ProducerRecord.class)))
                 .thenReturn(CompletableFuture.<SendResult<String, String>>failedFuture(new RuntimeException("kafka down")));
-        OutboxProperties props = new OutboxProperties();
+        OutboxProperties props = newProps();
         props.setMaxAttempts(maxAttempts);
         props.setBackoffBase(Duration.ofMillis(1));
         props.setBackoffMax(Duration.ofMillis(5));
@@ -152,14 +176,14 @@ class OutboxIntegrationTest {
     void relayKeepsRowPendingAndBacksOffWhenKafkaFails() {
         EventEnvelope<Map<String, String>> ev = event();
         new TransactionTemplate(txm).executeWithoutResult(s -> publisher.publish("t.test", "k", ev));
-        OutboxProperties props = new OutboxProperties(); // 默认退避 1s、maxAttempts 10
+        OutboxProperties props = newProps(); // 默认退避 1s、maxAttempts 10
         KafkaTemplate<String, String> kafka = mockFailingKafka();
         OutboxRelay r = new OutboxRelay(jdbc, new TransactionTemplate(txm), kafka, props);
 
         assertThat(r.relayBatch()).isZero();
 
         Map<String, Object> row = jdbc.queryForMap(
-                "SELECT status, attempts, next_attempt_at > now() AS later, last_error FROM outbox_event WHERE id = ?",
+                "SELECT status, attempts, next_attempt_at > now() AS later, last_error FROM outbox_it.outbox_event WHERE id = ?",
                 ev.eventId());
         assertThat(row.get("status")).isEqualTo("PENDING");
         assertThat(((Number) row.get("attempts")).intValue()).isEqualTo(1);
@@ -186,7 +210,7 @@ class OutboxIntegrationTest {
         Thread.sleep(50); // 等待退避（<=5ms）到期
         assertThat(r.relayBatch()).isZero();
         assertThat(status(ev.eventId())).isEqualTo("FAILED");
-        assertThat(jdbc.queryForObject("SELECT attempts FROM outbox_event WHERE id = ?", Integer.class,
+        assertThat(jdbc.queryForObject("SELECT attempts FROM outbox_it.outbox_event WHERE id = ?", Integer.class,
                 ev.eventId())).isEqualTo(2);
     }
 
@@ -242,7 +266,7 @@ class OutboxIntegrationTest {
 
         // A 发送失败 -> 退避到未来
         OutboxRelay failing = new OutboxRelay(jdbc, new TransactionTemplate(txm), mockFailingKafka(),
-                new OutboxProperties());
+                newProps());
         assertThat(failing.relayBatch()).isZero();
         assertThat(status(a.eventId())).isEqualTo("PENDING");
 
@@ -252,7 +276,7 @@ class OutboxIntegrationTest {
         assertThat(status(other.eventId())).isEqualTo("SENT");
 
         // 退避到期后恢复：A 先于 B 投递
-        jdbc.update("UPDATE outbox_event SET next_attempt_at = now() WHERE id = ?", a.eventId());
+        jdbc.update("UPDATE outbox_it.outbox_event SET next_attempt_at = now() WHERE id = ?", a.eventId());
         assertThat(relay.relayBatch()).isEqualTo(1);
         assertThat(status(a.eventId())).isEqualTo("SENT");
         assertThat(status(b.eventId())).isEqualTo("PENDING");
@@ -276,7 +300,7 @@ class OutboxIntegrationTest {
         assertThat(status(b.eventId())).isEqualTo("PENDING");
 
         // 运维恢复后按序投递
-        jdbc.update("UPDATE outbox_event SET status='PENDING', attempts=0, next_attempt_at=now() WHERE id = ?",
+        jdbc.update("UPDATE outbox_it.outbox_event SET status='PENDING', attempts=0, next_attempt_at=now() WHERE id = ?",
                 a.eventId());
         assertThat(relay.relayBatch()).isEqualTo(1);
         assertThat(relay.relayBatch()).isEqualTo(1);

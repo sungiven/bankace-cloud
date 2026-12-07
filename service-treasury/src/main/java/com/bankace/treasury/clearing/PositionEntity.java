@@ -5,7 +5,7 @@ import java.math.BigDecimal;
 
 /** 我行币种头寸（正 = 多头，负 = 空头）。无种子行，首次使用时 upsert。 */
 @Entity
-@Table(name = "position")
+@Table(schema = "treasury", name = "position")
 public class PositionEntity {
     @Id
     private String currency;

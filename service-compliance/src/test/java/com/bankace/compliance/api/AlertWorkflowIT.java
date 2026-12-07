@@ -169,8 +169,8 @@ class AlertWorkflowIT extends AbstractApiIT {
             List<HttpStatus> codes = List.of(HttpStatus.valueOf(f1.get().getStatusCode().value()),
                     HttpStatus.valueOf(f2.get().getStatusCode().value()));
             assertThat(codes).containsExactlyInAnyOrder(HttpStatus.OK, HttpStatus.CONFLICT);
-            assertThat(jdbc.queryForObject("select count(*) from alert_action where action = 'ACCEPT' and alert_id = "
-                    + "(select id from alert where alert_no = ?)", Long.class, no)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("select count(*) from compliance.alert_action where action = 'ACCEPT' and alert_id = "
+                    + "(select id from compliance.alert where alert_no = ?)", Long.class, no)).isEqualTo(1);
         } finally {
             pool.shutdownNow();
         }

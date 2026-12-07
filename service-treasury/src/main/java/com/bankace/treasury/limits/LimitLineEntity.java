@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 import java.math.BigDecimal;
 
 @Entity
-@Table(name = "limit_line")
+@Table(schema = "treasury", name = "limit_line")
 public class LimitLineEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

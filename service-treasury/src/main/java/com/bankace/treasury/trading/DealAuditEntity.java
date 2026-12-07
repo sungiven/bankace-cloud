@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 import java.time.Instant;
 
 @Entity
-@Table(name = "deal_audit")
+@Table(schema = "treasury", name = "deal_audit")
 public class DealAuditEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

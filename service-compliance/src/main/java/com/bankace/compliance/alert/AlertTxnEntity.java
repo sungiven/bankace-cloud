@@ -9,7 +9,7 @@ import jakarta.persistence.Table;
 
 /** 告警 ↔ 流水关联（唯一 (alert_id, txn_id)）。 */
 @Entity
-@Table(name = "alert_txn")
+@Table(schema = "compliance", name = "alert_txn")
 public class AlertTxnEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

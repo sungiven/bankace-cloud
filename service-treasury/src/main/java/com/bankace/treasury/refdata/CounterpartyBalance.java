@@ -10,7 +10,7 @@ import java.math.BigDecimal;
 import java.util.Objects;
 
 @Entity
-@Table(name = "counterparty_balance")
+@Table(schema = "treasury", name = "counterparty_balance")
 @IdClass(CounterpartyBalance.Key.class)
 public class CounterpartyBalance {
     @Id

@@ -54,7 +54,7 @@ class LoginIT extends AbstractIamIT {
         ResponseEntity<JsonNode> res = login("lina", "nope", h);
         assertThat(res.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(res.getBody().get("code").asText()).isEqualTo("IAM-1001");
-        Map<String, Object> row = jdbc.queryForMap("SELECT * FROM iam_login_log ORDER BY id DESC LIMIT 1");
+        Map<String, Object> row = jdbc.queryForMap("SELECT * FROM iam.iam_login_log ORDER BY id DESC LIMIT 1");
         assertThat(row.get("success")).isEqualTo(false);
         assertThat(row.get("username")).isEqualTo("lina");
         assertThat(row.get("failure_reason")).isEqualTo("BAD_CREDENTIALS");
@@ -68,7 +68,7 @@ class LoginIT extends AbstractIamIT {
         h.add("X-Forwarded-For", "6.6.6.6");
         login("xff_probe", "nope", h);
         String ip = jdbc.queryForObject(
-                "SELECT ip FROM iam_login_log WHERE username='xff_probe' ORDER BY id DESC LIMIT 1", String.class);
+                "SELECT ip FROM iam.iam_login_log WHERE username='xff_probe' ORDER BY id DESC LIMIT 1", String.class);
         assertThat(ip).isNotEqualTo("6.6.6.6").isIn("127.0.0.1", "0:0:0:0:0:0:0:1");
     }
 
@@ -83,9 +83,9 @@ class LoginIT extends AbstractIamIT {
     void successfulLoginIsLogged() {
         login("liuyang", PASSWORD, new HttpHeaders());
         Map<String, Object> row = jdbc.queryForMap(
-                "SELECT * FROM iam_login_log WHERE username='liuyang' ORDER BY id DESC LIMIT 1");
+                "SELECT * FROM iam.iam_login_log WHERE username='liuyang' ORDER BY id DESC LIMIT 1");
         assertThat(row.get("success")).isEqualTo(true);
-        assertThat(jdbc.queryForObject("SELECT last_login_at IS NOT NULL FROM iam_user WHERE username='liuyang'",
+        assertThat(jdbc.queryForObject("SELECT last_login_at IS NOT NULL FROM iam.iam_user WHERE username='liuyang'",
                 Boolean.class)).isTrue();
     }
 
@@ -94,7 +94,7 @@ class LoginIT extends AbstractIamIT {
         ResponseEntity<JsonNode> res = login("no_such_user", "whatever", new HttpHeaders());
         assertThat(res.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(res.getBody().get("code").asText()).isEqualTo("IAM-1001");
-        Map<String, Object> row = jdbc.queryForMap("SELECT * FROM iam_login_log WHERE username='no_such_user'");
+        Map<String, Object> row = jdbc.queryForMap("SELECT * FROM iam.iam_login_log WHERE username='no_such_user'");
         assertThat(row.get("success")).isEqualTo(false);
         assertThat(row.get("failure_reason")).isEqualTo("BAD_CREDENTIALS");
     }

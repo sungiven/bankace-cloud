@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 import java.math.BigDecimal;
 
 @Entity
-@Table(name = "purpose_contract")
+@Table(schema = "treasury", name = "purpose_contract")
 public class PurposeContractEntity {
     @Id
     private String contractNo;

@@ -1,2 +1,4 @@
 com.bankace.common.web.CommonWebAutoConfiguration
 com.bankace.common.security.ResourceServerAutoConfiguration
+com.bankace.common.persistence.ModuleMigrationsAutoConfiguration
+com.bankace.common.idempotency.IdempotencyAutoConfiguration

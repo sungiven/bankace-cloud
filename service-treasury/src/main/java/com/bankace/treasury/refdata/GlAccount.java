@@ -8,7 +8,7 @@ import java.io.Serializable;
 import java.util.Objects;
 
 @Entity
-@Table(name = "gl_account")
+@Table(schema = "treasury", name = "gl_account")
 @IdClass(GlAccount.Key.class)
 public class GlAccount {
     @Id

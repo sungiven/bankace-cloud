@@ -5,7 +5,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name = "counterparty")
+@Table(schema = "treasury", name = "counterparty")
 public class Counterparty {
     @Id
     private String code;

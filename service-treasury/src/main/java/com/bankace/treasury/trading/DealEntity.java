@@ -8,7 +8,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 @Entity
-@Table(name = "deal")
+@Table(schema = "treasury", name = "deal")
 public class DealEntity {
     @Id
     private String dealNo;

@@ -10,7 +10,7 @@ import java.time.Instant;
 
 /** 处置审计轨迹。action 取 CREATE / ATTACH_TXN / ACCEPT / NOTE / CLOSE / ESCALATE。 */
 @Entity
-@Table(name = "alert_action")
+@Table(schema = "compliance", name = "alert_action")
 public class AlertActionEntity {
     public static final String CREATE = "CREATE";
     public static final String ATTACH_TXN = "ATTACH_TXN";

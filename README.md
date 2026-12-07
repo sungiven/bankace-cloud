@@ -101,12 +101,12 @@ sg docker -c 'docker compose -f infra/docker-compose.yml exec -T kafka /opt/kafk
 此时分区停在该消息上，**消费积压（上面 `--describe` 的 LAG）即告警信号**，恢复后自动继续。
 
 ### 新增事件消费者清单
-在新服务里消费领域事件时按下面逐项落实（`common-core` 的 `KafkaConsumerAutoConfiguration` 只提供错误处理与 traceId，其余靠约定）：
+在新服务里消费领域事件时按下面逐项落实（`common-kafka` 的 `KafkaConsumerAutoConfiguration` 只提供错误处理与 traceId，其余靠约定）：
 1. **开启消费侧配置**：`bankace.consumer.enabled=true`（同时需要 spring-kafka 与 `KafkaTemplate` bean，死信经它发送）。
 2. **注册载荷类型**：`new EnvelopeReader(Map.of(<eventType>, <Payload>.class, …))`；未注册的 eventType 读出为空，直接确认跳过。
    载荷非法时抛 `InvalidEventException` → 不重试直接进死信。
 3. **幂等**：在 `@Transactional` 方法内调用 `IdempotentHandler.handleOnce(<consumer>, eventId, …)`，使「登记已处理」与业务写入同事务；
-   服务库需有 `processed_event` 表：Flyway `spring.flyway.locations` 加上 `classpath:db/common`（common-core 自带建表脚本）。
+   模块 schema 里需有 `processed_event` 表：该模块的 `bankace.flyway.modules[*].locations` 加上 `classpath:db/common/processed`（common-core 自带建表脚本），并在 `bankace.idempotency.schemas` 登记「消费者名 → schema」（未登记的消费者调用即抛 `IllegalStateException`）。
 4. **预建死信主题**：broker 关闭了自动建 topic，必须在 `infra/docker-compose.yml` 的 `kafka-init` 中加
    `<源主题>.<groupId>.DLT`（分区数可少于源主题），否则投死信会卡住该分区。
 5. **只用 String 反序列化**（key / value 均为 `StringDeserializer`）：死信经 Boot 默认的 String `KafkaTemplate` 发送；

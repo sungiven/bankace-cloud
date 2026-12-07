@@ -5,7 +5,7 @@ import java.time.Instant;
 import org.springframework.data.domain.Persistable;
 
 @Entity
-@Table(name = "mt_message")
+@Table(schema = "treasury", name = "mt_message")
 public class MtMessageEntity implements Persistable<String> {
     @Id
     private String ref;

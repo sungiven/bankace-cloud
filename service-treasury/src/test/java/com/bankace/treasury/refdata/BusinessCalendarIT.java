@@ -40,7 +40,7 @@ class BusinessCalendarIT extends AbstractTreasuryIT {
     @Test
     void contextStartsWithFlywayIncludingOutboxTable() {
         Integer n = jdbc.queryForObject(
-                "select count(*) from information_schema.tables where table_name in ('outbox_event','processed_event','deal','position')",
+                "select count(*) from information_schema.tables where table_schema = 'treasury' and table_name in ('outbox_event','processed_event','deal','position')",
                 Integer.class);
         assertThat(n).isEqualTo(4);
     }

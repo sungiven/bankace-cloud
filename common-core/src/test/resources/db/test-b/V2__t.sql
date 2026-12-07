@@ -1,0 +1,1 @@
+CREATE TABLE b_tab (id int PRIMARY KEY);

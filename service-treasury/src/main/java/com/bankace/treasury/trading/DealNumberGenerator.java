@@ -15,7 +15,7 @@ public class DealNumberGenerator {
     }
 
     public String next() {
-        Long n = jdbc.queryForObject("select nextval('deal_no_seq')", Long.class);
+        Long n = jdbc.queryForObject("select nextval('treasury.deal_no_seq')", Long.class);
         return "FX-" + props.getBusinessDate().getYear() + "-" + n;
     }
 }

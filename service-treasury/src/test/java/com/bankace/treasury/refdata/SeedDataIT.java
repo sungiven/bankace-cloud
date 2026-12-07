@@ -22,16 +22,16 @@ class SeedDataIT extends AbstractTreasuryIT {
         assertThat(limit("COUNTERPARTY", "CITI_FX", "used_amount")).isEqualByComparingTo("2400000");
         assertThat(limit("COUNTERPARTY", "CITI_FX", "limit_amount")).isEqualByComparingTo("8000000");
         assertThat(limit("GROUP", "FX_ALL", "used_amount")).isEqualByComparingTo("9200000");
-        assertThat(jdbc.queryForObject("select count(*) from limit_line", Integer.class)).isEqualTo(7);
+        assertThat(jdbc.queryForObject("select count(*) from treasury.limit_line", Integer.class)).isEqualTo(7);
     }
 
     @Test
     void journalEntryConstraintsExist() {
         assertThat(jdbc.queryForList(
-                "select conname from pg_constraint where conrelid = 'journal_entry'::regclass", String.class))
+                "select conname from pg_constraint where conrelid = 'treasury.journal_entry'::regclass", String.class))
                 .contains("ck_journal_entry_amount_positive", "uq_journal_entry_deal_line");
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbc.update(
-                "insert into journal_entry (deal_no, line_no, entry_date, account_code, account_name, currency, dc, amount) "
+                "insert into treasury.journal_entry (deal_no, line_no, entry_date, account_code, account_name, currency, dc, amount) "
                         + "values ('NO-SUCH', 1, date '2026-11-11', '6011', 'x', 'USD', 'C', 0)"))
                 .hasMessageContaining("ck_journal_entry_amount_positive");
     }
@@ -44,8 +44,8 @@ class SeedDataIT extends AbstractTreasuryIT {
         assertThat(pairs.findById("USD/KZT").orElseThrow().getMid()).isEqualByComparingTo("475.20");
         assertThat(balances.findAll()).hasSize(5);
         assertThat(nostros.findById("KZT").orElseThrow().getBalance()).isEqualByComparingTo("5000000000");
-        assertThat(jdbc.queryForObject("select count(*) from gl_account", Integer.class)).isEqualTo(13);
-        assertThat(jdbc.queryForObject("select used_usd from purpose_contract where contract_no='SVC-2026-331'",
+        assertThat(jdbc.queryForObject("select count(*) from treasury.gl_account", Integer.class)).isEqualTo(13);
+        assertThat(jdbc.queryForObject("select used_usd from treasury.purpose_contract where contract_no='SVC-2026-331'",
                 BigDecimal.class)).isEqualByComparingTo("0");
     }
 
@@ -58,7 +58,7 @@ class SeedDataIT extends AbstractTreasuryIT {
     }
 
     private BigDecimal limit(String level, String key, String col) {
-        return jdbc.queryForObject("select " + col + " from limit_line where level=? and ref_key=?",
+        return jdbc.queryForObject("select " + col + " from treasury.limit_line where level=? and ref_key=?",
                 BigDecimal.class, level, key);
     }
 }

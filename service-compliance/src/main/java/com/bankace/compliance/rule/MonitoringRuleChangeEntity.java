@@ -13,7 +13,7 @@ import org.hibernate.type.SqlTypes;
 
 /** 规则变更历史（只增不改）：一次 PUT 一行，含变更前后的 enabled / params 与操作人。 */
 @Entity
-@Table(name = "monitoring_rule_change")
+@Table(schema = "compliance", name = "monitoring_rule_change")
 public class MonitoringRuleChangeEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

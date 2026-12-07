@@ -99,11 +99,11 @@ class DealBookingIT extends AbstractTreasuryIT {
     }
 
     BigDecimal used(String refKey) {
-        return jdbc.queryForObject("SELECT used_amount FROM limit_line WHERE ref_key = ?", BigDecimal.class, refKey);
+        return jdbc.queryForObject("SELECT used_amount FROM treasury.limit_line WHERE ref_key = ?", BigDecimal.class, refKey);
     }
 
     BigDecimal ratio(String refKey) {
-        return jdbc.queryForObject("SELECT used_amount * 100 / limit_amount FROM limit_line WHERE ref_key = ?",
+        return jdbc.queryForObject("SELECT used_amount * 100 / limit_amount FROM treasury.limit_line WHERE ref_key = ?",
                 BigDecimal.class, refKey).setScale(2, RoundingMode.HALF_UP);
     }
 
@@ -127,7 +127,7 @@ class DealBookingIT extends AbstractTreasuryIT {
         assertThat(r.getBody().get("mt300Ref")).isEqualTo("MT300-" + no);
         assertThat((String) r.getBody().get("message")).contains("5 条会计分录", "MT300-" + no);
 
-        List<String> lines = jdbc.query("SELECT dc, account_code, currency, amount, memo FROM journal_entry "
+        List<String> lines = jdbc.query("SELECT dc, account_code, currency, amount, memo FROM treasury.journal_entry "
                         + "WHERE deal_no = ? ORDER BY line_no",
                 (rs, i) -> rs.getString(1) + "," + rs.getString(2) + "," + rs.getString(3) + ","
                         + rs.getBigDecimal(4).toPlainString() + "," + rs.getString(5), no);
@@ -139,8 +139,8 @@ class DealBookingIT extends AbstractTreasuryIT {
                 "C,1801,USD,1085200.00," + memo,
                 "C,6011,USD,200.00," + memo);
 
-        assertThat(one("SELECT amount FROM position WHERE currency = 'EUR'")).isEqualByComparingTo("-1000000.00");
-        assertThat(one("SELECT amount FROM position WHERE currency = 'USD'")).isEqualByComparingTo("1085400.00");
+        assertThat(one("SELECT amount FROM treasury.position WHERE currency = 'EUR'")).isEqualByComparingTo("-1000000.00");
+        assertThat(one("SELECT amount FROM treasury.position WHERE currency = 'USD'")).isEqualByComparingTo("1085400.00");
 
         assertThat(used("FX_ALL")).isEqualByComparingTo("10285000.00");
         assertThat(used("CITI_FX")).isEqualByComparingTo("3485000.00");
@@ -148,43 +148,43 @@ class DealBookingIT extends AbstractTreasuryIT {
         assertThat(ratio("FX_ALL")).isEqualByComparingTo("34.28");
         assertThat(ratio("CITI_FX")).isEqualByComparingTo("43.56");
         assertThat(ratio("SPOT")).isEqualByComparingTo("35.71");
-        assertThat(count("SELECT count(*) FROM limit_usage WHERE deal_no = ? AND usage_type = 'CONSUME' "
+        assertThat(count("SELECT count(*) FROM treasury.limit_usage WHERE deal_no = ? AND usage_type = 'CONSUME' "
                 + "AND amount = 1085000", no)).isEqualTo(3);
 
-        assertThat(one("SELECT balance FROM nostro_account WHERE currency = 'EUR'")).isEqualByComparingTo("19000000.00");
-        assertThat(one("SELECT balance FROM nostro_account WHERE currency = 'USD'")).isEqualByComparingTo("51085400.00");
+        assertThat(one("SELECT balance FROM treasury.nostro_account WHERE currency = 'EUR'")).isEqualByComparingTo("19000000.00");
+        assertThat(one("SELECT balance FROM treasury.nostro_account WHERE currency = 'USD'")).isEqualByComparingTo("51085400.00");
 
-        assertThat(one("SELECT balance FROM counterparty_balance WHERE counterparty_code = 'CITI_FX' AND currency = 'USD'"))
+        assertThat(one("SELECT balance FROM treasury.counterparty_balance WHERE counterparty_code = 'CITI_FX' AND currency = 'USD'"))
                 .isEqualByComparingTo("3914600.00");
-        assertThat(one("SELECT balance FROM counterparty_balance WHERE counterparty_code = 'CITI_FX' AND currency = 'EUR'"))
+        assertThat(one("SELECT balance FROM treasury.counterparty_balance WHERE counterparty_code = 'CITI_FX' AND currency = 'EUR'"))
                 .isEqualByComparingTo("3000000.00");
 
-        assertThat(one("SELECT used_usd FROM purpose_contract WHERE contract_no = 'SVC-2026-331'"))
+        assertThat(one("SELECT used_usd FROM treasury.purpose_contract WHERE contract_no = 'SVC-2026-331'"))
                 .isEqualByComparingTo("1085000.00");
-        assertThat(count("SELECT count(*) FROM contract_deal_link WHERE contract_no = 'SVC-2026-331' AND deal_no = ? "
+        assertThat(count("SELECT count(*) FROM treasury.contract_deal_link WHERE contract_no = 'SVC-2026-331' AND deal_no = ? "
                 + "AND amount_usd = 1085000", no)).isEqualTo(1);
 
-        Map<String, Object> mt = jdbc.queryForMap("SELECT status, msg_type, body FROM mt_message WHERE ref = ?", "MT300-" + no);
+        Map<String, Object> mt = jdbc.queryForMap("SELECT status, msg_type, body FROM treasury.mt_message WHERE ref = ?", "MT300-" + no);
         assertThat(mt.get("status")).isEqualTo("PENDING_SEND");
         assertThat(mt.get("msg_type")).isEqualTo("MT300");
         assertThat((String) mt.get("body")).contains(":20:" + no, ":32B:USD1085400,", ":33B:EUR1000000,",
                 ":36:1,0854", ":82A:BKACKZKA", ":87A:CITIUS33", ":30T:20261111", ":30V:20261113");
 
-        Map<String, Object> deal = jdbc.queryForMap("SELECT status, checker_id, checker_name, approved_at FROM deal "
+        Map<String, Object> deal = jdbc.queryForMap("SELECT status, checker_id, checker_name, approved_at FROM treasury.deal "
                 + "WHERE deal_no = ?", no);
         assertThat(deal.get("status")).isEqualTo("ACTIVE");
         assertThat(deal.get("checker_id")).isEqualTo("U-liuyang");
         assertThat(deal.get("checker_name")).isEqualTo("liuyang");
         assertThat(deal.get("approved_at")).isNotNull();
-        assertThat(count("SELECT count(*) FROM deal_audit WHERE deal_no = ? AND action = 'APPROVE' "
+        assertThat(count("SELECT count(*) FROM treasury.deal_audit WHERE deal_no = ? AND action = 'APPROVE' "
                 + "AND user_id = 'U-liuyang' AND role = 'RISK_MANAGER' AND comment = '同意'", no)).isEqualTo(1);
 
-        assertThat(count("SELECT count(*) FROM outbox_event WHERE msg_key = ? AND event_type = 'DealBooked' "
+        assertThat(count("SELECT count(*) FROM treasury.outbox_event WHERE msg_key = ? AND event_type = 'DealBooked' "
                 + "AND topic = 'bankace.treasury.deal.v1'", no)).isEqualTo(1);
         Map<String, Object> p = jdbc.queryForMap("SELECT payload->'payload'->>'journalLines' AS jl, "
                 + "payload->'payload'->>'mt300Ref' AS ref, payload->'payload'->>'checkerId' AS checker, "
                 + "payload->'payload'->>'contractNo' AS contract, payload->'payload'->>'tradeDate' AS td "
-                + "FROM outbox_event "
+                + "FROM treasury.outbox_event "
                 + "WHERE msg_key = ? AND event_type = 'DealBooked'", no);
         assertThat(p.get("jl")).isEqualTo("5");
         assertThat(p.get("ref")).isEqualTo("MT300-" + no);
@@ -202,22 +202,22 @@ class DealBookingIT extends AbstractTreasuryIT {
         ResponseEntity<Map> r = approve(checker, no);
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
 
-        assertThat(count("SELECT count(*) FROM journal_entry WHERE deal_no = ?", no)).isZero();
-        assertThat(count("SELECT count(*) FROM limit_usage WHERE deal_no = ?", no)).isZero();
-        assertThat(count("SELECT count(*) FROM mt_message WHERE deal_no = ?", no)).isZero();
-        assertThat(count("SELECT count(*) FROM contract_deal_link WHERE deal_no = ?", no)).isZero();
-        assertThat(count("SELECT count(*) FROM position")).isZero();
+        assertThat(count("SELECT count(*) FROM treasury.journal_entry WHERE deal_no = ?", no)).isZero();
+        assertThat(count("SELECT count(*) FROM treasury.limit_usage WHERE deal_no = ?", no)).isZero();
+        assertThat(count("SELECT count(*) FROM treasury.mt_message WHERE deal_no = ?", no)).isZero();
+        assertThat(count("SELECT count(*) FROM treasury.contract_deal_link WHERE deal_no = ?", no)).isZero();
+        assertThat(count("SELECT count(*) FROM treasury.position")).isZero();
         assertThat(used("FX_ALL")).isEqualByComparingTo(fxAll);
         assertThat(used("CITI_FX")).isEqualByComparingTo(citi);
         assertThat(used("SPOT")).isEqualByComparingTo(spot);
-        assertThat(one("SELECT balance FROM nostro_account WHERE currency = 'EUR'")).isEqualByComparingTo("20000000");
-        assertThat(one("SELECT balance FROM counterparty_balance WHERE counterparty_code = 'CITI_FX' AND currency = 'USD'"))
+        assertThat(one("SELECT balance FROM treasury.nostro_account WHERE currency = 'EUR'")).isEqualByComparingTo("20000000");
+        assertThat(one("SELECT balance FROM treasury.counterparty_balance WHERE counterparty_code = 'CITI_FX' AND currency = 'USD'"))
                 .isEqualByComparingTo("5000000");
-        assertThat(one("SELECT used_usd FROM purpose_contract WHERE contract_no = 'SVC-2026-331'")).isEqualByComparingTo("0");
-        assertThat(count("SELECT count(*) FROM outbox_event WHERE msg_key = ? AND event_type = 'DealBooked'", no)).isZero();
-        assertThat(jdbc.queryForObject("SELECT status FROM deal WHERE deal_no = ?", String.class, no))
+        assertThat(one("SELECT used_usd FROM treasury.purpose_contract WHERE contract_no = 'SVC-2026-331'")).isEqualByComparingTo("0");
+        assertThat(count("SELECT count(*) FROM treasury.outbox_event WHERE msg_key = ? AND event_type = 'DealBooked'", no)).isZero();
+        assertThat(jdbc.queryForObject("SELECT status FROM treasury.deal WHERE deal_no = ?", String.class, no))
                 .isEqualTo("PENDING_REVIEW");
-        assertThat(count("SELECT count(*) FROM deal_audit WHERE deal_no = ? AND action = 'APPROVE'", no)).isZero();
+        assertThat(count("SELECT count(*) FROM treasury.deal_audit WHERE deal_no = ? AND action = 'APPROVE'", no)).isZero();
     }
 
     List<ResponseEntity<Map>> concurrently(List<String> dealNos) throws Exception {
@@ -248,9 +248,9 @@ class DealBookingIT extends AbstractTreasuryIT {
                 .containsExactlyInAnyOrder(HttpStatus.OK, HttpStatus.CONFLICT);
         ResponseEntity<Map> conflict = rs.stream().filter(x -> x.getStatusCode() == HttpStatus.CONFLICT).findFirst().orElseThrow();
         assertThat(conflict.getBody().get("code")).isEqualTo("TRE-4091");
-        assertThat(count("SELECT count(*) FROM journal_entry WHERE deal_no = ?", no)).isEqualTo(5);
-        assertThat(count("SELECT count(*) FROM limit_usage WHERE deal_no = ?", no)).isEqualTo(3);
-        assertThat(count("SELECT count(*) FROM outbox_event WHERE msg_key = ? AND event_type = 'DealBooked'", no)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM treasury.journal_entry WHERE deal_no = ?", no)).isEqualTo(5);
+        assertThat(count("SELECT count(*) FROM treasury.limit_usage WHERE deal_no = ?", no)).isEqualTo(3);
+        assertThat(count("SELECT count(*) FROM treasury.outbox_event WHERE msg_key = ? AND event_type = 'DealBooked'", no)).isEqualTo(1);
     }
 
     @Test
@@ -260,7 +260,7 @@ class DealBookingIT extends AbstractTreasuryIT {
         BigDecimal spotUsed = used("SPOT");
         BigDecimal usdEq = new BigDecimal("108500.00");
         // 单笔不超、两笔合计超：limit = used + 1.5 × 108,500
-        jdbc.update("UPDATE limit_line SET limit_amount = ? WHERE ref_key = 'SPOT'",
+        jdbc.update("UPDATE treasury.limit_line SET limit_amount = ? WHERE ref_key = 'SPOT'",
                 spotUsed.add(usdEq.multiply(new BigDecimal("1.5"))));
 
         List<ResponseEntity<Map>> rs = concurrently(List.of(a, b));
@@ -271,10 +271,10 @@ class DealBookingIT extends AbstractTreasuryIT {
         assertThat(failed.getBody().get("code")).isEqualTo("TRE-4221");
         assertThat(String.valueOf(failed.getBody().get("details"))).contains("LIMIT_EXCEEDED");
 
-        BigDecimal limit = one("SELECT limit_amount FROM limit_line WHERE ref_key = 'SPOT'");
+        BigDecimal limit = one("SELECT limit_amount FROM treasury.limit_line WHERE ref_key = 'SPOT'");
         assertThat(used("SPOT")).isEqualByComparingTo(spotUsed.add(usdEq)).isLessThanOrEqualTo(limit);
-        assertThat(count("SELECT count(*) FROM deal WHERE deal_no IN (?, ?) AND status = 'ACTIVE'", a, b)).isEqualTo(1);
-        assertThat(count("SELECT count(*) FROM deal WHERE deal_no IN (?, ?) AND status = 'PENDING_REVIEW'", a, b)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM treasury.deal WHERE deal_no IN (?, ?) AND status = 'ACTIVE'", a, b)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM treasury.deal WHERE deal_no IN (?, ?) AND status = 'PENDING_REVIEW'", a, b)).isEqualTo(1);
     }
 
     @Test
@@ -283,7 +283,7 @@ class DealBookingIT extends AbstractTreasuryIT {
         ResponseEntity<Map> r = post(maker, "/deals/" + no + "/approve", null);
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(r.getBody().get("code")).isEqualTo("TRE-4031");
-        assertThat(jdbc.queryForObject("SELECT status FROM deal WHERE deal_no = ?", String.class, no))
+        assertThat(jdbc.queryForObject("SELECT status FROM treasury.deal WHERE deal_no = ?", String.class, no))
                 .isEqualTo("PENDING_REVIEW");
     }
 
@@ -292,7 +292,7 @@ class DealBookingIT extends AbstractTreasuryIT {
         String no = smallJpm("1700");
         ResponseEntity<Map> r = approve(operator, no);
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(jdbc.queryForObject("SELECT status FROM deal WHERE deal_no = ?", String.class, no))
+        assertThat(jdbc.queryForObject("SELECT status FROM treasury.deal WHERE deal_no = ?", String.class, no))
                 .isEqualTo("PENDING_REVIEW");
     }
 
