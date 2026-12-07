@@ -100,7 +100,14 @@ class OutboxIntegrationTest {
 
     @Test
     void relayDeliversPendingRowToKafkaWithKey() throws Exception {
-        EventEnvelope<Map<String, String>> ev = event();
+        EventEnvelope<Map<String, String>> ev;
+        org.slf4j.MDC.put("requestId", "trace-xyz");
+        try {
+            ev = event();
+        } finally {
+            org.slf4j.MDC.remove("requestId");
+        }
+        assertThat(ev.traceId()).isEqualTo("trace-xyz");
         new TransactionTemplate(txm).executeWithoutResult(s -> publisher.publish("t.test", "FX-2026-1", ev));
 
         assertThat(relay.relayBatch()).isEqualTo(1);
@@ -121,6 +128,8 @@ class OutboxIntegrationTest {
                     .isEqualTo("DealBooked");
             assertThat(new String(rec.headers().lastHeader("eventId").value(), StandardCharsets.UTF_8))
                     .isEqualTo(ev.eventId().toString());
+            assertThat(new String(rec.headers().lastHeader("traceId").value(), StandardCharsets.UTF_8))
+                    .isEqualTo("trace-xyz");
             EventEnvelope<?> got = EventJson.mapper().readValue(rec.value(), EventEnvelope.class);
             assertThat(got.eventId()).isEqualTo(ev.eventId());
         }

@@ -32,7 +32,8 @@ public class OutboxRelay {
     /** 串行化各 relay 实例的批次（事务级 advisory lock）。 */
     static final long ADVISORY_LOCK_KEY = 0x62616E6B4F425831L;
 
-    private record Row(UUID id, String topic, String key, String eventType, String payload, int attempts) {}
+    private record Row(UUID id, String topic, String key, String eventType, String payload, int attempts,
+                       String traceId) {}
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
@@ -71,14 +72,14 @@ public class OutboxRelay {
             return 0; // 另一个 relay 实例正在发送
         }
         List<Row> rows = jdbc.query(
-                "SELECT o.id, o.topic, o.msg_key, o.event_type, o.payload::text AS payload, o.attempts "
-                        + "FROM outbox_event o WHERE o.status = 'PENDING' AND o.next_attempt_at <= now() "
+                "SELECT o.id, o.topic, o.msg_key, o.event_type, o.payload::text AS payload, o.attempts, "
+                        + "o.payload->>'traceId' AS trace_id FROM outbox_event o WHERE o.status = 'PENDING' AND o.next_attempt_at <= now() "
                         + "AND NOT EXISTS (SELECT 1 FROM outbox_event e WHERE e.topic = o.topic "
                         + "AND e.msg_key = o.msg_key AND e.seq < o.seq AND e.status <> 'SENT') "
                         + "ORDER BY o.seq LIMIT ? FOR UPDATE OF o SKIP LOCKED",
                 (rs, i) -> new Row(rs.getObject("id", UUID.class), rs.getString("topic"),
                         rs.getString("msg_key"), rs.getString("event_type"), rs.getString("payload"),
-                        rs.getInt("attempts")),
+                        rs.getInt("attempts"), rs.getString("trace_id")),
                 props.getBatchSize());
         int sent = 0;
         for (Row r : rows) {
@@ -86,6 +87,9 @@ public class OutboxRelay {
                 ProducerRecord<String, String> rec = new ProducerRecord<>(r.topic(), r.key(), r.payload());
                 rec.headers().add("eventType", r.eventType().getBytes(StandardCharsets.UTF_8));
                 rec.headers().add("eventId", r.id().toString().getBytes(StandardCharsets.UTF_8));
+                if (r.traceId() != null && !r.traceId().isEmpty()) {
+                    rec.headers().add("traceId", r.traceId().getBytes(StandardCharsets.UTF_8));
+                }
                 kafka.send(rec).get(props.getSendTimeout().toMillis(), TimeUnit.MILLISECONDS);
                 jdbc.update("UPDATE outbox_event SET status = 'SENT', sent_at = now(), last_error = NULL "
                         + "WHERE id = ?", r.id());

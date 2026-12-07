@@ -85,6 +85,22 @@ class DealSubmitRejectIT extends AbstractTreasuryIT {
     }
 
     @Test
+    void outboxEventCarriesRequestIdAsTraceId() {
+        Map<String, Object> r = req("1050", "2");
+        HttpHeaders h = new HttpHeaders();
+        h.setBearerAuth(maker);
+        h.set("X-Request-Id", "it-trace-42");
+        ResponseEntity<Map> s = rest.exchange("/deals", HttpMethod.POST,
+                new HttpEntity<>(submitBody(quote(r), r, true, null), h), Map.class);
+        assertThat(s.getStatusCode()).as(String.valueOf(s.getBody())).isEqualTo(HttpStatus.CREATED);
+        assertThat(s.getHeaders().getFirst("X-Request-Id")).isEqualTo("it-trace-42");
+        String no = (String) s.getBody().get("dealNo");
+        assertThat(jdbc.queryForObject(
+                "select payload->>'traceId' from outbox_event where msg_key=? and event_type='DealSubmitted'",
+                String.class, no)).isEqualTo("it-trace-42");
+    }
+
+    @Test
     void quoteIsSingleUse() {
         Map<String, Object> r = req("1100", "2");
         Map q = quote(r);
