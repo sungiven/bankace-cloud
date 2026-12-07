@@ -1,0 +1,74 @@
+# 单体形态配置：不连 Nacos，全部写在这里。与 Nacos 中 bankace-common.yaml、service-*.yaml 的同名项取值必须一致
+# （端口、库连接除外：单体 8080、单库 bankace_db 三个业务 schema + platform）。
+spring:
+  application:
+    name: bankace-monolith
+  datasource:
+    # 开发 infra 的 PostgreSQL 映射在宿主机 15432（infra/docker-compose.yml，与 Nacos 中各服务的库连接同一实例）
+    url: jdbc:postgresql://localhost:15432/bankace_db
+    username: bankace
+    password: bankace
+    hikari:
+      connection-init-sql: SET lock_timeout = '3s'
+  data:
+    redis:
+      host: localhost
+      port: 16379
+  flyway:
+    enabled: false   # 由 bankace.flyway.modules 按模块迁移（common-core ModuleMigrations）
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      # 悲观锁等待上限（ms）：实际生效的是上面 Hikari 连接初始化的会话级 lock_timeout（两处保持一致）
+      jakarta.persistence.lock.timeout: 3000
+  modulith:
+    events:
+      jdbc:
+        schema: platform
+        schema-initialization:
+          enabled: false   # event_publication 由 classpath:db/platform 迁移（platform 模块）
+      republish-outstanding-events-on-restart: true
+
+server:
+  port: 8080
+
+bankace:
+  flyway:
+    modules:
+      - name: iam
+        schema: iam
+        locations: [classpath:db/iam, classpath:db/common/processed]
+      - name: treasury
+        schema: treasury
+        locations: [classpath:db/treasury, classpath:db/common/processed]
+      - name: compliance
+        schema: compliance
+        locations: [classpath:db/compliance, classpath:db/common/processed]
+      - name: platform
+        schema: platform
+        locations: [classpath:db/platform]
+  idempotency:
+    schemas: { compliance-monitor: compliance }   # 消费者名 → schema
+  business-date: 2026-11-11
+  events:
+    resubmit-interval: 30s   # 定时补投周期；只重投早于该间隔的未完成发布
+  iam:
+    # 仅开发：为无密码哈希的种子用户设置初始密码（DevPasswordInitializer，默认关闭）
+    dev-password-init:
+      enabled: true
+    initial-password: Bankace@2026
+    jwt:
+      key-id: bankace-dev-1
+      # 相对工作目录（同微服务形态：在 apps/ 下启动）
+      private-key: file:../infra/keys/dev/jwt-private.pem
+      public-key: file:../infra/keys/dev/jwt-public.pem
+  security:
+    # 本进程取 IAM 公钥，不经网关
+    jwk-set-uri: http://localhost:${server.port}/api/iam/.well-known/jwks.json
+    public-paths:
+      - /api/iam/auth/login
+      - /api/iam/auth/refresh
+      - /api/iam/.well-known/jwks.json
+      - /actuator/health/**

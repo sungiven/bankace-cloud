@@ -12,6 +12,9 @@
     <description>Treasury 成交领域事件契约（无 Spring 依赖，生产方/消费方共享）</description>
 
     <dependencies>
+        <!-- 仅注解（optional、不传递，自身的依赖也全为 optional）：com.bankace.contracts 的 package-info 以
+             @ApplicationModule(type = OPEN) 声明为单体中的共享模块 -->
+        <dependency><groupId>org.springframework.modulith</groupId><artifactId>spring-modulith-api</artifactId><optional>true</optional></dependency>
         <dependency><groupId>com.bankace</groupId><artifactId>common-core</artifactId><scope>test</scope></dependency>
         <dependency><groupId>com.fasterxml.jackson.core</groupId><artifactId>jackson-databind</artifactId><scope>test</scope></dependency>
         <dependency><groupId>com.fasterxml.jackson.datatype</groupId><artifactId>jackson-datatype-jsr310</artifactId><scope>test</scope></dependency>

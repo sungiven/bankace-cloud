@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.bankace</groupId>
+        <artifactId>apps</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+    <artifactId>bankace-monolith</artifactId>
+    <name>bankace-monolith</name>
+    <description>单体形态：IAM + Treasury + Compliance 同进程，事件经 Modulith 进程内投递（无 Kafka / Nacos / Feign）</description>
+
+    <dependencies>
+        <dependency><groupId>com.bankace</groupId><artifactId>iam-infra</artifactId><version>${project.version}</version></dependency>
+        <dependency><groupId>com.bankace</groupId><artifactId>treasury-infra</artifactId><version>${project.version}</version></dependency>
+        <dependency><groupId>com.bankace</groupId><artifactId>compliance-infra</artifactId><version>${project.version}</version></dependency>
+        <!-- 进程内投递的事件登记表（platform.event_publication，由 classpath:db/platform 迁移） -->
+        <dependency><groupId>org.springframework.modulith</groupId><artifactId>spring-modulith-starter-jdbc</artifactId></dependency>
+        <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>
+        <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-data-redis</artifactId></dependency>
+
+        <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-testcontainers</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.testcontainers</groupId><artifactId>postgresql</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.awaitility</groupId><artifactId>awaitility</artifactId><scope>test</scope></dependency>
+    </dependencies>
+
+    <build>
+        <finalName>bankace-monolith-${project.version}</finalName>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>

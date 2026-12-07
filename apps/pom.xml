@@ -15,5 +15,6 @@
         <module>app-iam</module>
         <module>app-treasury</module>
         <module>app-compliance</module>
+        <module>bankace-monolith</module>
     </modules>
 </project>
