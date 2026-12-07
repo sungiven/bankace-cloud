@@ -1,0 +1,46 @@
+spring:
+  application:
+    name: service-compliance
+  config:
+    import:
+      - optional:nacos:bankace-common.yaml?group=BANKACE
+      - optional:nacos:${spring.application.name}.yaml?group=BANKACE
+  cloud:
+    nacos:
+      server-addr: localhost:8848
+      discovery:
+        namespace: dev
+        group: BANKACE
+      config:
+        namespace: dev
+        group: BANKACE
+  flyway:
+    locations: classpath:db/migration,classpath:db/common
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      # 同 treasury：实际生效的是 Hikari 连接初始化的会话级 lock_timeout（两处保持一致）
+      jakarta.persistence.lock.timeout: 3000
+  datasource:
+    hikari:
+      connection-init-sql: SET lock_timeout = '3s'
+  kafka:
+    consumer:
+      group-id: compliance-monitor
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+server:
+  port: 8083
+
+bankace:
+  outbox:
+    enabled: false
+  consumer:
+    enabled: true
+  security:
+    public-paths:
+      - /actuator/health/**

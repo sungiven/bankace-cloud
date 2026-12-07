@@ -1,0 +1,53 @@
+package com.bankace.compliance;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bankace.compliance.rule.MonitoringRuleEntity;
+import com.bankace.compliance.rule.MonitoringRuleRepository;
+import java.math.BigDecimal;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+class SchemaAndSeedIT extends AbstractComplianceIT {
+    @Autowired MonitoringRuleRepository rules;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired TestRestTemplate rest;
+
+    @Test
+    void contextStartsAndMigrationsApply() {
+        for (String t : new String[]{"monitored_txn", "monitoring_rule", "rule_hit", "alert", "alert_txn",
+                "alert_action", "processed_event", "outbox_event"}) {
+            assertThat(jdbc.queryForObject("select count(*) from " + t, Long.class)).isNotNull();
+        }
+        assertThat(jdbc.queryForObject("select nextval('alert_no_seq')", Long.class)).isEqualTo(1L);
+    }
+
+    @Test
+    void fourRulesSeededWithExactParams() {
+        assertThat(rules.count()).isEqualTo(4);
+        check("R-LARGE", "ALERT", "MEDIUM", Map.of("threshold", 1000000));
+        check("R-STRUCT", "ALERT", "HIGH", Map.of("lower", 950000, "upper", 1000000, "windowDays", 7, "minCount", 3));
+        check("R-FREQ", "ALERT", "MEDIUM", Map.of("minCount", 20));
+        check("R-ROUND", "RECORD_ONLY", "LOW", Map.of("multiple", 100000));
+    }
+
+    private void check(String code, String action, String severity, Map<String, Integer> params) {
+        MonitoringRuleEntity r = rules.findById(code).orElseThrow();
+        assertThat(r.getAction()).isEqualTo(action);
+        assertThat(r.getSeverity()).isEqualTo(severity);
+        assertThat(r.isEnabled()).isTrue();
+        assertThat(r.getParams()).hasSameSizeAs(params);
+        params.forEach((k, v) -> assertThat(new BigDecimal(r.getParams().get(k).toString()))
+                .isEqualByComparingTo(BigDecimal.valueOf(v)));
+    }
+
+    @Test
+    void actuatorHealthIsPublicAndApiRequiresToken() {
+        assertThat(rest.getForEntity("/actuator/health", String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(rest.getForEntity("/rules", String.class).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+}

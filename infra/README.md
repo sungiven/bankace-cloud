@@ -8,10 +8,10 @@ bash infra/keys/gen-jwt-keys.sh                                          # 生�
 
 | 服务 | 宿主端口 | 说明 |
 |---|---|---|
-| postgres | 15432 | 超级用户 postgres/postgres；`iam_db`(iam/iam)、`treasury_db`(treasury/treasury) |
+| postgres | 15432 | 超级用户 postgres/postgres；`iam_db`(iam/iam)、`treasury_db`(treasury/treasury)、`compliance_db`(compliance/compliance)；已有数据卷时用 `bash infra/postgres/ensure-databases.sh` 幂等补建 |
 | redis | 16379 | |
 | nacos | 8848 / 9848 | 控制台 http://localhost:18080 |
-| kafka | 9092 | KRaft 单节点，关闭自动建 topic；`kafka-init` 建 `bankace.treasury.deal.v1`（3 分区） |
+| kafka | 9092 | KRaft 单节点，关闭自动建 topic；`kafka-init` 幂等建 `bankace.treasury.deal.v1` 与死信主题 `bankace.treasury.deal.v1.compliance-monitor.DLT`（各 3 分区） |
 | kafka-ui | 8090 | kafbat/kafka-ui（固定 `v1.5.1`，不用 `latest`） |
 
 宿主机已占用 5432/6379，故 PG/Redis 映射到 15432/16379。

@@ -22,6 +22,7 @@
         <module>gateway</module>
         <module>service-iam</module>
         <module>service-treasury</module>
+        <module>service-compliance</module>
     </modules>
 
     <properties>

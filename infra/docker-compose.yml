@@ -79,7 +79,9 @@ services:
     network_mode: "service:kafka"
     entrypoint: ["/bin/sh", "-c"]
     command:
-      - /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic bankace.treasury.deal.v1 --partitions 3 --replication-factor 1
+      - |
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic bankace.treasury.deal.v1 --partitions 3 --replication-factor 1
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic bankace.treasury.deal.v1.compliance-monitor.DLT --partitions 3 --replication-factor 1
 
   kafka-ui:
     image: kafbat/kafka-ui:v1.5.1   # 固定版本（勿用 latest）
