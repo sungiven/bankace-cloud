@@ -113,6 +113,24 @@ class LoginIT extends AbstractIamIT {
         assertThat(c401 + c423).isEqualTo(n);
     }
 
+    @Autowired org.springframework.data.redis.core.StringRedisTemplate redis;
+
+    @Test
+    void lockingFailureResetsTtlToFullLockDuration() {
+        // 模拟：前 4 次失败发生在约 14 分 59 秒前，窗口只剩 1 秒
+        String key = LoginAttemptGuard.key("lock_ttl_probe");
+        redis.opsForValue().set(key, "4", java.time.Duration.ofSeconds(1));
+        assertThat(login("lock_ttl_probe", "bad", new HttpHeaders()).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        Long ttlMs = redis.getExpire(key, java.util.concurrent.TimeUnit.MILLISECONDS);
+        assertThat(ttlMs).isBetween(java.time.Duration.ofMinutes(15).minusSeconds(10).toMillis(),
+                java.time.Duration.ofMinutes(15).toMillis());
+        // 锁定期间的后续尝试不延长锁定
+        redis.expire(key, java.time.Duration.ofMinutes(10));
+        assertThat(login("lock_ttl_probe", "bad", new HttpHeaders()).getStatusCode().value()).isEqualTo(423);
+        assertThat(redis.getExpire(key, java.util.concurrent.TimeUnit.MILLISECONDS))
+                .isLessThanOrEqualTo(java.time.Duration.ofMinutes(10).toMillis());
+    }
+
     @Test
     void fiveFailuresLockAccount() {
         for (int i = 0; i < 5; i++) {
