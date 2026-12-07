@@ -23,7 +23,10 @@ class SchemaAndSeedIT extends AbstractComplianceIT {
                 "alert_action", "processed_event", "outbox_event"}) {
             assertThat(jdbc.queryForObject("select count(*) from " + t, Long.class)).isNotNull();
         }
-        assertThat(jdbc.queryForObject("select nextval('alert_no_seq')", Long.class)).isEqualTo(1L);
+        // 容器为整个测试 JVM 共享，其它 IT 可能已消耗序列：只断言序列存在且递增
+        long first = jdbc.queryForObject("select nextval('alert_no_seq')", Long.class);
+        assertThat(first).isPositive();
+        assertThat(jdbc.queryForObject("select nextval('alert_no_seq')", Long.class)).isEqualTo(first + 1);
     }
 
     @Test
