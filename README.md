@@ -10,12 +10,77 @@ BankAce 银行智能应用平台的 **Spring Cloud 微服务实现**（Java 21 /
 - `KICKOFF.md` — 新会话起手说明与第一条消息模板
 
 ## 快速开始
-见 `KICKOFF.md`。落地从最小闭环起步：`infra + common-core + gateway + service-iam + service-treasury`。
+落地从最小闭环起步：`infra + common-core + gateway + service-iam + service-treasury`（新会话起手见 `KICKOFF.md`）。
+
+前置：Java 21（`.sdkmanrc` = `21.0.13.1.2-amzn`，`sdk env`）、Docker（含 compose v2）、`curl`、`openssl`。
+当前 shell 不在 docker 组时，所有 docker 命令及需要 Testcontainers 的 `./mvnw` 命令都包一层 `sg docker -c '…'`。
+
+### 一键启动（推荐）
+```bash
+sg docker -c 'bash scripts/run-local.sh'   # 幂等：已 UP 的服务会跳过
+bash scripts/stop-local.sh                 # 按 logs/*.pid 停止三个服务（infra 保持运行）
+sg docker -c 'docker compose -f infra/docker-compose.yml down'   # 停 infra（加 -v 会清空数据卷）
+```
+`run-local.sh` 依次：起 infra（`--wait`）→ 生成 JWT 密钥（若无）→ 导入 Nacos 配置 →
+`./mvnw -q -DskipTests package` → 在各模块目录下后台 `java -jar` 启动
+service-iam(8081) → service-treasury(8082) → gateway(8080)，逐个轮询 `/actuator/health` 至 UP。
+日志 `logs/<服务>.log`、PID `logs/<服务>.pid`（`logs/` 已 gitignore）。
+
+### 分步手动启动
+```bash
+sg docker -c 'docker compose -f infra/docker-compose.yml up -d --wait'   # 1. 起 infra
+bash infra/keys/gen-jwt-keys.sh                                          # 2. 生成 JWT 密钥（infra/keys/dev/，gitignore）
+bash infra/nacos/import-config.sh                                        # 3. 导入 Nacos 配置（namespace=dev, group=BANKACE）
+./mvnw -q -DskipTests package                                            # 4. 构建
+(cd service-iam && java -jar target/service-iam-0.1.0-SNAPSHOT.jar)      # 5. 启动（各开一个终端；须在模块目录下，
+(cd service-treasury && java -jar target/service-treasury-0.1.0-SNAPSHOT.jar)  #    密钥路径 file:../infra/keys/dev 相对模块目录）
+(cd gateway && java -jar target/gateway-0.1.0-SNAPSHOT.jar)
+```
+
+### 地址与端口
+| 组件 | 地址 |
+|---|---|
+| 网关（唯一对外入口） | http://localhost:8080 （`/api/iam/**` → service-iam，`/api/treasury/**` → service-treasury） |
+| service-iam / service-treasury | http://localhost:8081 / http://localhost:8082 |
+| Nacos 控制台 | http://localhost:18080 |
+| Kafka UI | http://localhost:8090 （topic `bankace.treasury.deal.v1`） |
+| PostgreSQL / Redis / Kafka | localhost:15432 / localhost:16379 / localhost:9092 |
+
+### 手工体验（经网关）
+```bash
+TOKEN=$(curl -s localhost:8080/api/iam/auth/login -H 'Content-Type: application/json' \
+  -d '{"username":"chenming","password":"Bankace@2026"}' | sed -E 's/.*"accessToken":"([^"]+)".*/\1/')
+curl -s localhost:8080/api/treasury/limits -H "Authorization: Bearer $TOKEN"
+```
+询价 `POST /api/treasury/quotes` → 提交 `POST /api/treasury/deals`（经办）→ 复核 `POST /api/treasury/deals/{dealNo}/approve`（另一用户）；
+查询 `deals`、`journal-entries?dealNo=`、`positions`、`nostro`、`limits`、`mt-messages?dealNo=`、`contracts`。
+
+## 测试
+```bash
+sg docker -c './mvnw -q verify'                              # 全量单元 + 集成测试（Testcontainers，不依赖运行中的栈）
+sg docker -c 'bash scripts/reset-treasury-data.sh'           # 端到端前恢复 treasury 可变种子数据
+sg docker -c './mvnw -q -Pe2e -pl e2e-tests -am test'        # 端到端验收（需全栈已启动）
+```
+`e2e-tests` 模块只在 profile `e2e` 中启用，不参与默认构建。`FxCase1E2ETest` 只经网关 `http://localhost:8080`：
+chenming 询价/提交 FX 案例 1（EUR/USD 买 1,000,000 EUR、2 pips、Citi FX、合同 SVC-2026-331）→ liuyang 批准 →
+校验 5 行分录、限额/头寸/Nostro/合同的**增量**、MT300 报文、Kafka `DealBooked` 事件，以及登出后令牌失效（401）。
+
+**可重复运行**：合同 SVC-2026-331 容量仅 2,000,000 USD，连续第二次记账会被 `CONTRACT_REQUIRED` 拦截。
+`scripts/reset-treasury-data.sh` 把开发库中限额已用额、对手余额、Nostro、合同已用额恢复为种子值并清空头寸表
+（不删除成交、分录、报文等历史），每次跑 e2e 前执行一次即可。
 
 ## 架构概览
 微服务按限界上下文拆分、DB-per-service、Kafka 事件驱动；成交联动用 Saga + Outbox，核心强一致链内部保持同事务。详见 `docs/架构设计.md`。
 
 ## 开发账号
+| 账号 | 角色 | 说明 |
+|---|---|---|
+| chenming | TRADER | 经办：询价、提交成交 |
+| liuyang | RISK_MANAGER | 复核：批准 / 驳回成交（不能复核自己提交的成交） |
+| demo_biz | SYS_ADMIN | 演示用户 |
+
+密码均为 `Bankace@2026`。
+
 service-iam 种子用户（chenming / liuyang / lina / zhaomin / demo_biz；zhouli 为停用账号）的初始密码由
 `infra/nacos/config/service-iam.yaml` 的 `bankace.iam.initial-password` 注入（开发值 `Bankace@2026`），
 种子迁移中只存空哈希，由 `DevPasswordInitializer` 在启动时写入 BCrypt 哈希。

@@ -29,3 +29,6 @@ out/
 
 # 开发密钥
 infra/keys/dev/
+
+# 本地运行日志 / PID（scripts/run-local.sh）
+logs/
