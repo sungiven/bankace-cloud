@@ -20,6 +20,14 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+    properties:
+      # 悲观锁等待上限（ms）：超时抛 PessimisticLockingFailureException，由 GlobalExceptionHandler 映射为 409。
+      # 注意：Hibernate 6.6 的 PostgreSQLDialect 对非 0 超时不生成任何 SQL（只支持 NOWAIT/SKIP LOCKED），
+      # 因此实际生效的是下面 Hikari 连接初始化的会话级 lock_timeout（两处保持一致）。
+      jakarta.persistence.lock.timeout: 3000
+  datasource:
+    hikari:
+      connection-init-sql: SET lock_timeout = '3s'
 
 server:
   port: 8082

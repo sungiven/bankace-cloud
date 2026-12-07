@@ -19,6 +19,15 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/biz") String biz() { throw new BusinessException(CommonErrorCode.BUSINESS_RULE, "x", List.of("d")); }
         @GetMapping("/deny") String deny() { throw new AccessDeniedException("no"); }
         @GetMapping("/boom") String boom() { throw new IllegalStateException("secret stack"); }
+        @GetMapping("/optimistic") String optimistic() {
+            throw new org.springframework.orm.ObjectOptimisticLockingFailureException(Object.class, "id-1");
+        }
+        @GetMapping("/pessimistic") String pessimistic() {
+            throw new org.springframework.dao.PessimisticLockingFailureException("lock");
+        }
+        @GetMapping("/lock-timeout") String lockTimeout() {
+            throw new org.springframework.dao.CannotAcquireLockException("lock timeout");
+        }
     }
 
     record Dto(@jakarta.validation.constraints.NotBlank String name) {}
@@ -105,6 +114,14 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.code").value("COM-4220"))
                 .andExpect(jsonPath("$.details[0]").value("d"))
                 .andExpect(jsonPath("$.traceId").value("req-1"));
+    }
+
+    @Test void lockConflictsMapTo409() throws Exception {
+        for (String p : List.of("/optimistic", "/pessimistic", "/lock-timeout")) {
+            mvc.perform(get(p).header("X-Request-Id", "req-9")).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("COM-4090"))
+                    .andExpect(jsonPath("$.traceId").value("req-9"));
+        }
     }
 
     @Test void accessDeniedMapsTo4030() throws Exception {

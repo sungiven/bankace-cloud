@@ -4,6 +4,8 @@ import jakarta.validation.ConstraintViolationException;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -45,6 +47,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(BindException.class)
     public ResponseEntity<ApiError> bind(BindException e, WebRequest req) {
         return respond(CommonErrorCode.VALIDATION, "请求参数校验失败", fieldErrors(e), req);
+    }
+
+    /**
+     * 并发冲突 → 409：乐观锁失败（含 JPA 的 ObjectOptimisticLockingFailureException）、
+     * 悲观锁失败/锁等待超时（PessimisticLockingFailureException，含 CannotAcquireLockException）。
+     */
+    @ExceptionHandler({OptimisticLockingFailureException.class, PessimisticLockingFailureException.class})
+    public ResponseEntity<ApiError> lockConflict(RuntimeException e, WebRequest req) {
+        log.warn("并发冲突: {}", e.toString());
+        return respond(CommonErrorCode.CONFLICT, "数据正被并发修改，请稍后重试", null, req);
     }
 
     @ExceptionHandler(Exception.class)
