@@ -41,9 +41,21 @@ class AlertWorkflowIT extends AbstractApiIT {
         assertThat(acts.stream().map(m -> m.get("action"))).containsExactly("CREATE", "ACCEPT", "NOTE", "CLOSE");
         Map accept = acts.get(1);
         assertThat(accept.get("role")).isEqualTo("COMPLIANCE_OFFICER");
-        assertThat(accept.get("actorName")).isEqualTo("zhaomin");
-        assertThat(d.get("assigneeName")).isEqualTo("zhaomin");
+        assertThat(accept.get("actorName")).isEqualTo(ZHAOMIN_NAME);
+        assertThat(acts.get(2).get("actorName")).isEqualTo(ZHAOMIN_NAME);
+        assertThat(acts.get(3).get("actorName")).isEqualTo(ZHAOMIN_NAME);
+        assertThat(d.get("assigneeName")).isEqualTo(ZHAOMIN_NAME);
         assertThat((List<Map>) d.get("txns")).hasSize(1);
+    }
+
+    @Test
+    void blankDisplayNameFallsBackToUsername() {
+        String no = newAlert();
+        assertThat(post(noName, "/alerts/" + no + "/accept", null).getStatusCode()).isEqualTo(HttpStatus.OK);
+        Map d = get(viewer, "/alerts/" + no).getBody();
+        assertThat(d.get("assigneeName")).isEqualTo("noname");
+        List<Map> acts = (List<Map>) d.get("actions");
+        assertThat(acts.get(1).get("actorName")).isEqualTo("noname");
     }
 
     @Test

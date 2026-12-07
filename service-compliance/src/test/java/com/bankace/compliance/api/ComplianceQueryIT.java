@@ -35,7 +35,7 @@ class ComplianceQueryIT extends AbstractApiIT {
         assertThat(alertNos("/alerts?subject=" + subject + "&rule=R-STRUCT")).containsExactly(a2);
         assertThat(alertNos("/alerts?subject=" + subject + "&rule=R-FREQ")).isEmpty();
         assertThat(((Map) getList(viewer, "/alerts?subject=" + subject + "&rule=R-STRUCT").getBody().get(0))
-                .get("assigneeName")).isEqualTo("zhaomin");
+                .get("assigneeName")).isEqualTo(ZHAOMIN_NAME);
         // sourceRef：挂有该流水的告警
         assertThat(alertNos("/alerts?sourceRef=SRC-" + a1)).containsExactly(a1);
         assertThat(alertNos("/alerts?sourceRef=SRC-NOPE")).isEmpty();

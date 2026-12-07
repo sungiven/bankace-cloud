@@ -34,6 +34,15 @@ class CurrentUserTest {
         assertThat(u.levelOf(Module.COMPLIANCE)).isEqualTo(PermissionLevel.NONE);
     }
 
+    @Test void displayNamePrefersNameThenUsernameThenUserId() {
+        assertThat(CurrentUser.fromJwt(jwt(Map.of("username", "alice", "name", "Alice"))).displayName())
+                .isEqualTo("Alice");
+        assertThat(CurrentUser.fromJwt(jwt(Map.of("username", "alice", "name", "  "))).displayName())
+                .isEqualTo("alice");
+        assertThat(CurrentUser.fromJwt(jwt(Map.of("username", "alice"))).displayName()).isEqualTo("alice");
+        assertThat(CurrentUser.fromJwt(jwt(Map.of())).displayName()).isEqualTo("u1");
+    }
+
     @Test void missingRolesAndPermsAreTolerated() {
         CurrentUser u = CurrentUser.fromJwt(jwt(Map.of()));
         assertThat(u.roles()).isEmpty();

@@ -60,7 +60,7 @@ public class RuleController {
         CurrentUser user = CurrentUsers.current();
         r.setEnabled(req.enabled());
         r.setParams(new HashMap<>(req.params()));
-        r.setUpdatedBy(user.username() != null ? user.username() : user.userId());
+        r.setUpdatedBy(user.displayName());
         r.setUpdatedAt(Instant.now());
         return RuleView.of(rules.saveAndFlush(r));
     }

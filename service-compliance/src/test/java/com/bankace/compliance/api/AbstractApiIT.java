@@ -26,8 +26,13 @@ abstract class AbstractApiIT extends AbstractComplianceIT {
     @Autowired protected TestRestTemplate rest;
     @Autowired protected JdbcTemplate jdbc;
 
-    protected final String zhaomin = JWT.token("U-1005", "zhaomin", List.of("COMPLIANCE_OFFICER"),
-            Map.of("COMPLIANCE", "APPROVE"));
+    /** 显示名（name claim）与用户名不同，用于验证审计留痕取显示名。 */
+    protected static final String ZHAOMIN_NAME = "赵敏";
+    protected final String zhaomin = JWT.mint(Map.of("sub", "U-1005", "username", "zhaomin", "name", ZHAOMIN_NAME,
+            "roles", List.of("COMPLIANCE_OFFICER"), "perms", Map.of("COMPLIANCE", "APPROVE")));
+    /** name claim 为空白：审计留痕回退 username。 */
+    protected final String noName = JWT.mint(Map.of("sub", "U-1007", "username", "noname", "name", " ",
+            "roles", List.of("COMPLIANCE_OFFICER"), "perms", Map.of("COMPLIANCE", "APPROVE")));
     protected final String other = JWT.token("U-1099", "otherofficer", List.of("COMPLIANCE_OFFICER"),
             Map.of("COMPLIANCE", "APPROVE"));
     protected final String admin = JWT.token("U-1006", "admin", List.of("SYS_ADMIN"), Map.of("COMPLIANCE", "ADMIN"));

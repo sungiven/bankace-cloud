@@ -13,6 +13,13 @@ public record CurrentUser(String userId, String username, String name, List<Stri
         return permissions.getOrDefault(m, PermissionLevel.NONE);
     }
 
+    /** 审计展示名：优先 name（显示名，与 Treasury 留痕一致），为空白时回退 username，再回退 userId。 */
+    public String displayName() {
+        if (name != null && !name.isBlank()) return name;
+        if (username != null && !username.isBlank()) return username;
+        return userId;
+    }
+
     public String primaryRole() {
         return roles.isEmpty() ? null : roles.get(0);
     }

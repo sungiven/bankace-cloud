@@ -30,7 +30,7 @@ public class AlertWorkflowService {
         AlertEntity a = lock(alertNo);
         requireStatus(a, "受理", AlertStatus.OPEN);
         a.setStatus(AlertStatus.IN_PROGRESS);
-        a.setAssignee(user.userId(), displayName(user));
+        a.setAssignee(user.userId(), user.displayName());
         record(a, AlertActionEntity.ACCEPT, user, null);
     }
 
@@ -85,11 +85,7 @@ public class AlertWorkflowService {
         Instant now = Instant.now();
         a.setUpdatedAt(now);
         String role = user.primaryRole();
-        actions.save(new AlertActionEntity(a.getId(), action, user.userId(), displayName(user),
+        actions.save(new AlertActionEntity(a.getId(), action, user.userId(), user.displayName(),
                 role == null ? UNKNOWN_ROLE : role, comment, now));
-    }
-
-    private static String displayName(CurrentUser user) {
-        return user.username() != null ? user.username() : user.name();
     }
 }

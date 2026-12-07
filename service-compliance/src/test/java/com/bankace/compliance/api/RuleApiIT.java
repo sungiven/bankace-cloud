@@ -47,7 +47,7 @@ class RuleApiIT extends AbstractApiIT {
             ResponseEntity<Map> r = call(zhaomin, HttpMethod.PUT, "/rules/R-LARGE",
                     Map.of("enabled", true, "params", Map.of("threshold", 2000000)));
             assertThat(r.getStatusCode()).as(String.valueOf(r.getBody())).isEqualTo(HttpStatus.OK);
-            assertThat(r.getBody().get("updatedBy")).isEqualTo("zhaomin");
+            assertThat(r.getBody().get("updatedBy")).isEqualTo(ZHAOMIN_NAME);
             assertThat(threshold()).isEqualByComparingTo("2000000");
 
             String subject = unique();
