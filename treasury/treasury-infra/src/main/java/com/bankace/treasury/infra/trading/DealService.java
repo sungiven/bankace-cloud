@@ -3,10 +3,18 @@ package com.bankace.treasury.infra.trading;
 import com.bankace.common.error.BusinessException;
 import com.bankace.common.error.CommonErrorCode;
 import com.bankace.common.security.CurrentUser;
+import com.bankace.treasury.application.check.PreTradeChecker;
+import com.bankace.treasury.application.port.QuoteStore;
+import com.bankace.treasury.application.refdata.ReferenceDataService;
+import com.bankace.treasury.domain.check.CheckCode;
+import com.bankace.treasury.domain.check.CheckLevel;
+import com.bankace.treasury.domain.check.CheckResult;
+import com.bankace.treasury.domain.check.TreasuryErrorCode;
+import com.bankace.treasury.domain.quote.Quote;
+import com.bankace.treasury.domain.quote.QuoteTerms;
 import com.bankace.treasury.infra.TreasuryProperties;
-import com.bankace.treasury.infra.pricing.PricingResult;
-import com.bankace.treasury.infra.refdata.CurrencyPair;
-import com.bankace.treasury.infra.refdata.CurrencyPairRepository;
+import com.bankace.treasury.domain.pricing.PricingResult;
+import com.bankace.treasury.domain.refdata.CurrencyPair;
 import com.bankace.treasury.infra.trading.event.DealEventPublisher;
 import java.util.List;
 import java.util.Map;
@@ -21,19 +29,19 @@ public class DealService {
     private final DealAuditRepository audits;
     private final DealNumberGenerator numbers;
     private final DealEventPublisher events;
-    private final CurrencyPairRepository pairs;
+    private final ReferenceDataService refdata;
     private final TreasuryProperties props;
 
     public DealService(QuoteStore quoteStore, PreTradeChecker checker, DealRepository deals,
             DealAuditRepository audits, DealNumberGenerator numbers, DealEventPublisher events,
-            CurrencyPairRepository pairs, TreasuryProperties props) {
+            ReferenceDataService refdata, TreasuryProperties props) {
         this.quoteStore = quoteStore;
         this.checker = checker;
         this.deals = deals;
         this.audits = audits;
         this.numbers = numbers;
         this.events = events;
-        this.pairs = pairs;
+        this.refdata = refdata;
         this.props = props;
     }
 
@@ -42,9 +50,9 @@ public class DealService {
         // 先非破坏性读取：可补救的错误（4222/4223）不消费报价；"单次有效"指一张报价只能成交一次，而非只能尝试一次。
         Quote q = quoteStore.peek(in.quoteId()).orElseThrow(() -> blocked(
                 CheckCode.QUOTE_EXPIRED, "报价已过期或已被使用", Map.of("quoteId", in.quoteId())));
-        QuoteRequest sr = q.request();
+        QuoteTerms sr = q.request();
         PricingResult p = q.pricing();
-        if (!sameElements(in.request(), sr) || in.clientRate().compareTo(p.clientRate()) != 0) {
+        if (!sameElements(in.request().toTerms(), sr) || in.clientRate().compareTo(p.clientRate()) != 0) {
             quoteStore.take(in.quoteId()); // 要素不符：作废报价，防止用同一报价反复试探价格
             throw blocked(CheckCode.QUOTE_MISMATCH, "提交要素与报价不一致", Map.of("quoteId", in.quoteId()));
         }
@@ -67,14 +75,13 @@ public class DealService {
         quoteStore.take(in.quoteId()).orElseThrow(() -> blocked(
                 CheckCode.QUOTE_EXPIRED, "报价已过期或已被使用", Map.of("quoteId", in.quoteId())));
 
-        CurrencyPair cp = pairs.findById(sr.pair()).orElseThrow(() ->
-                new BusinessException(TreasuryErrorCode.UNKNOWN_REFERENCE, "未知币种对: " + sr.pair()));
+        CurrencyPair cp = refdata.currencyPair(sr.pair());
         DealEntity d = new DealEntity(numbers.next());
         d.setProduct("SPOT");
         d.setSide(sr.side());
         d.setPair(sr.pair());
-        d.setBaseCcy(cp.getBaseCcy());
-        d.setTermCcy(cp.getTermCcy());
+        d.setBaseCcy(cp.baseCcy());
+        d.setTermCcy(cp.termCcy());
         d.setNotional(sr.notional());
         d.setMid(p.mid());
         d.setBid(p.bid());
@@ -134,15 +141,10 @@ public class DealService {
      * 要素比对：除合同号外逐字段指纹比较；合同号仅当报价存储了合同号（规则触发）时才比较，
      * 否则提交方传入的合同号被忽略（与取价时的规范化一致，成交以报价存储值为准）。
      */
-    static boolean sameElements(QuoteRequest submitted, QuoteRequest stored) {
-        if (!withContract(submitted, null).fingerprint().equals(withContract(stored, null).fingerprint())) return false;
+    static boolean sameElements(QuoteTerms submitted, QuoteTerms stored) {
+        if (!submitted.withContractNo(null).fingerprint().equals(stored.withContractNo(null).fingerprint())) return false;
         return stored.contractNo() == null
                 || (submitted.contractNo() != null && stored.contractNo().equals(submitted.contractNo().trim()));
-    }
-
-    private static QuoteRequest withContract(QuoteRequest r, String c) {
-        return new QuoteRequest(r.pair(), r.side(), r.notional(), r.spreadMethod(), r.spreadValue(),
-                r.counterpartyCode(), r.valueDate(), c);
     }
 
     private static String roleOf(CurrentUser u) {

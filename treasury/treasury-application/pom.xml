@@ -9,8 +9,15 @@
     </parent>
     <artifactId>treasury-application</artifactId>
     <name>treasury-application</name>
+    <description>Treasury 应用层：用例与出站端口；只依赖 domain、common-core 与 Spring Core/Tx（@Service、@Transactional）</description>
 
     <dependencies>
         <dependency><groupId>com.bankace</groupId><artifactId>treasury-domain</artifactId><version>${project.version}</version></dependency>
+        <dependency><groupId>com.bankace</groupId><artifactId>common-core</artifactId></dependency>
+        <dependency><groupId>org.springframework</groupId><artifactId>spring-context</artifactId></dependency>
+        <dependency><groupId>org.springframework</groupId><artifactId>spring-tx</artifactId></dependency>
+
+        <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.assertj</groupId><artifactId>assertj-core</artifactId><scope>test</scope></dependency>
     </dependencies>
 </project>

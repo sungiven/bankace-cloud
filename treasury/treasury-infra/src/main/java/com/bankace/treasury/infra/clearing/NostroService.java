@@ -1,8 +1,8 @@
 package com.bankace.treasury.infra.clearing;
 
-import com.bankace.treasury.infra.pricing.Side;
-import com.bankace.treasury.infra.refdata.NostroAccount;
-import com.bankace.treasury.infra.refdata.NostroAccountRepository;
+import com.bankace.treasury.application.port.NostroAccountRepository;
+import com.bankace.treasury.domain.pricing.Side;
+import com.bankace.treasury.domain.refdata.NostroAccount;
 import com.bankace.treasury.infra.trading.DealEntity;
 import java.math.BigDecimal;
 import java.util.List;
@@ -36,7 +36,7 @@ public class NostroService {
 
     private void add(String ccy, BigDecimal delta) {
         NostroAccount n = locked(ccy);
-        n.setBalance(n.getBalance().add(delta));
+        nostros.save(n.withBalance(n.balance().add(delta)));
     }
 
     private NostroAccount locked(String ccy) {

@@ -1,9 +1,9 @@
 package com.bankace.treasury.infra.accounting;
 
+import com.bankace.treasury.application.port.GlAccountRepository;
+import com.bankace.treasury.domain.refdata.GlAccount;
 import com.bankace.treasury.infra.TreasuryProperties;
-import com.bankace.treasury.infra.pricing.Side;
-import com.bankace.treasury.infra.refdata.GlAccount;
-import com.bankace.treasury.infra.refdata.GlAccountRepository;
+import com.bankace.treasury.domain.pricing.Side;
 import com.bankace.treasury.infra.trading.DealEntity;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -85,7 +85,7 @@ public class AccountingService {
         if (amount.signum() == 0) {
             return; // 零金额行（如零点差的收入行）不入账；journal_entry.amount 有 CHECK (amount > 0)
         }
-        String name = gl.findById(new GlAccount.Key(code, ccy)).map(GlAccount::getName)
+        String name = gl.find(code, ccy).map(GlAccount::name)
                 .orElseThrow(() -> new IllegalStateException("会计科目未配置: " + code + "-" + ccy));
         lines.add(new JournalEntryEntity(d.getDealNo(), lines.size() + 1, props.getBusinessDate(), code, name, ccy, dc,
                 amount, memo));

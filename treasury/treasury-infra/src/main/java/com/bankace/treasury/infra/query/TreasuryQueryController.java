@@ -5,30 +5,26 @@ import com.bankace.common.error.CommonErrorCode;
 import com.bankace.common.security.Module;
 import com.bankace.common.security.PermissionLevel;
 import com.bankace.common.security.RequirePermission;
+import com.bankace.treasury.application.contracts.ContractService;
+import com.bankace.treasury.application.limits.LimitService;
+import com.bankace.treasury.application.refdata.ReferenceDataService;
+import com.bankace.treasury.domain.contracts.PurposeContract;
 import com.bankace.treasury.infra.accounting.JournalEntryEntity;
 import com.bankace.treasury.infra.accounting.JournalEntryRepository;
 import com.bankace.treasury.infra.accounting.LedgerQueryService;
 import com.bankace.treasury.infra.clearing.MtMessageRepository;
 import com.bankace.treasury.infra.clearing.PositionRepository;
-import com.bankace.treasury.infra.contracts.ContractDealLinkEntity;
-import com.bankace.treasury.infra.contracts.ContractDealLinkRepository;
-import com.bankace.treasury.infra.contracts.ContractRepository;
-import com.bankace.treasury.infra.limits.LimitRepository;
-import com.bankace.treasury.infra.refdata.NostroAccountRepository;
 import com.bankace.treasury.infra.trading.DealAuditRepository;
 import com.bankace.treasury.infra.trading.DealEntity;
 import com.bankace.treasury.infra.trading.DealRepository;
 import com.bankace.treasury.infra.trading.DealStatus;
 import com.bankace.treasury.infra.trading.DealView;
-import com.bankace.treasury.infra.trading.TreasuryErrorCode;
+import com.bankace.treasury.domain.check.TreasuryErrorCode;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -50,26 +46,23 @@ public class TreasuryQueryController {
     private final JournalEntryRepository journal;
     private final LedgerQueryService ledger;
     private final PositionRepository positions;
-    private final NostroAccountRepository nostros;
-    private final LimitRepository limits;
+    private final ReferenceDataService refdata;
+    private final LimitService limits;
     private final MtMessageRepository mtMessages;
-    private final ContractRepository contracts;
-    private final ContractDealLinkRepository links;
+    private final ContractService contracts;
 
     public TreasuryQueryController(DealRepository deals, DealAuditRepository audits, JournalEntryRepository journal,
-            LedgerQueryService ledger, PositionRepository positions, NostroAccountRepository nostros,
-            LimitRepository limits, MtMessageRepository mtMessages, ContractRepository contracts,
-            ContractDealLinkRepository links) {
+            LedgerQueryService ledger, PositionRepository positions, ReferenceDataService refdata,
+            LimitService limits, MtMessageRepository mtMessages, ContractService contracts) {
         this.deals = deals;
         this.audits = audits;
         this.journal = journal;
         this.ledger = ledger;
         this.positions = positions;
-        this.nostros = nostros;
+        this.refdata = refdata;
         this.limits = limits;
         this.mtMessages = mtMessages;
         this.contracts = contracts;
-        this.links = links;
     }
 
     static Pageable page(Integer page, Integer size, Sort sort) {
@@ -154,8 +147,8 @@ public class TreasuryQueryController {
     @GetMapping("/nostro")
     @RequirePermission(module = Module.TREASURY, level = PermissionLevel.VIEW)
     public List<NostroView> nostro() {
-        return nostros.findAll(Sort.by("currency")).stream()
-                .map(n -> new NostroView(n.getCurrency(), n.getCorrespondent(), n.getAccountNo(), n.getBalance()))
+        return refdata.nostroAccounts().stream()
+                .map(n -> new NostroView(n.currency(), n.correspondent(), n.accountNo(), n.balance()))
                 .toList();
     }
 
@@ -165,12 +158,12 @@ public class TreasuryQueryController {
     @GetMapping("/limits")
     @RequirePermission(module = Module.TREASURY, level = PermissionLevel.VIEW)
     public List<LimitView> limits() {
-        return limits.findAll(Sort.by("id")).stream().map(l -> {
-            BigDecimal ratio = l.getLimitAmount().signum() == 0 ? BigDecimal.ZERO.setScale(2)
-                    : l.getUsedAmount().multiply(BigDecimal.valueOf(100))
-                            .divide(l.getLimitAmount(), 2, RoundingMode.HALF_UP);
-            return new LimitView(l.getLevel().name(), l.getRefKey(), l.getName(), l.getLimitAmount(),
-                    l.getUsedAmount(), ratio);
+        return limits.listAll().stream().map(l -> {
+            BigDecimal ratio = l.limitAmount().signum() == 0 ? BigDecimal.ZERO.setScale(2)
+                    : l.usedAmount().multiply(BigDecimal.valueOf(100))
+                            .divide(l.limitAmount(), 2, RoundingMode.HALF_UP);
+            return new LimitView(l.level().name(), l.refKey(), l.name(), l.limitAmount(),
+                    l.usedAmount(), ratio);
         }).toList();
     }
 
@@ -193,14 +186,10 @@ public class TreasuryQueryController {
     @GetMapping("/contracts")
     @RequirePermission(module = Module.TREASURY, level = PermissionLevel.VIEW)
     public List<ContractView> contracts() {
-        Map<String, List<String>> byContract = new TreeMap<>();
-        for (ContractDealLinkEntity l : links.findAll(Sort.by("contractNo", "dealNo"))) {
-            byContract.computeIfAbsent(l.getContractNo(), k -> new ArrayList<>()).add(l.getDealNo());
-        }
-        return contracts.findAll(Sort.by("contractNo")).stream()
-                .map(c -> new ContractView(c.getContractNo(), c.getCounterpartyCode(), c.getPurposeCode(),
-                        c.getPurposeName(), c.getStatus(), c.getAmountUsd(), c.getUsedUsd(), c.available(),
-                        byContract.getOrDefault(c.getContractNo(), List.of())))
-                .toList();
+        return contracts.listWithDeals().stream().map(cd -> {
+            PurposeContract c = cd.contract();
+            return new ContractView(c.contractNo(), c.counterpartyCode(), c.purposeCode(), c.purposeName(),
+                    c.status(), c.amountUsd(), c.usedUsd(), c.available(), cd.dealNos());
+        }).toList();
     }
 }

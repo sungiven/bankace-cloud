@@ -1,5 +1,6 @@
 package com.bankace.treasury.infra.trading;
 
+import com.bankace.treasury.infra.web.QuoteRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;

@@ -10,20 +10,23 @@ import com.bankace.treasury.infra.clearing.MtMessageEntity;
 import com.bankace.treasury.infra.clearing.MtMessageRepository;
 import com.bankace.treasury.infra.clearing.NostroService;
 import com.bankace.treasury.infra.clearing.PositionService;
-import com.bankace.treasury.infra.contracts.ContractService;
-import com.bankace.treasury.infra.limits.LimitService;
-import com.bankace.treasury.infra.limits.LimitService.LimitKey;
-import com.bankace.treasury.infra.refdata.Counterparty;
-import com.bankace.treasury.infra.refdata.CounterpartyBalanceService;
-import com.bankace.treasury.infra.refdata.CounterpartyRepository;
-import com.bankace.treasury.infra.trading.CheckResult;
+import com.bankace.treasury.application.check.PreTradeChecker;
+import com.bankace.treasury.application.contracts.ContractService;
+import com.bankace.treasury.application.limits.LimitService;
+import com.bankace.treasury.application.refdata.CounterpartyBalanceService;
+import com.bankace.treasury.application.refdata.ReferenceDataService;
+import com.bankace.treasury.domain.check.CheckResult;
+import com.bankace.treasury.domain.limits.LimitKey;
+import com.bankace.treasury.domain.pricing.PricingResult;
+import com.bankace.treasury.domain.quote.QuoteTerms;
+import com.bankace.treasury.domain.refdata.Counterparty;
+import com.bankace.treasury.domain.refdata.FxSettlement;
 import com.bankace.treasury.infra.trading.DealAuditEntity;
 import com.bankace.treasury.infra.trading.DealAuditRepository;
 import com.bankace.treasury.infra.trading.DealEntity;
 import com.bankace.treasury.infra.trading.DealRepository;
 import com.bankace.treasury.infra.trading.DealStatus;
-import com.bankace.treasury.infra.trading.PreTradeChecker;
-import com.bankace.treasury.infra.trading.TreasuryErrorCode;
+import com.bankace.treasury.domain.check.TreasuryErrorCode;
 import com.bankace.treasury.infra.trading.event.DealEventPublisher;
 import java.time.Instant;
 import java.util.List;
@@ -53,14 +56,14 @@ public class DealBookingService {
     private final Mt300Builder mt300;
     private final MtMessageRepository mtMessages;
     private final ContractService contracts;
-    private final CounterpartyRepository counterparties;
+    private final ReferenceDataService refdata;
     private final DealEventPublisher events;
     private final TreasuryProperties props;
 
     public DealBookingService(DealRepository deals, DealAuditRepository audits, PreTradeChecker checker,
             LimitService limits, AccountingService accounting, PositionService positions,
             CounterpartyBalanceService balances, NostroService nostros, Mt300Builder mt300,
-            MtMessageRepository mtMessages, ContractService contracts, CounterpartyRepository counterparties,
+            MtMessageRepository mtMessages, ContractService contracts, ReferenceDataService refdata,
             DealEventPublisher events, TreasuryProperties props) {
         this.deals = deals;
         this.audits = audits;
@@ -73,7 +76,7 @@ public class DealBookingService {
         this.mt300 = mt300;
         this.mtMessages = mtMessages;
         this.contracts = contracts;
-        this.counterparties = counterparties;
+        this.refdata = refdata;
         this.events = events;
         this.props = props;
     }
@@ -90,15 +93,16 @@ public class DealBookingService {
         }
 
         // 1) 按全局顺序取齐行锁
-        List<LimitKey> keys = LimitService.spotKeys(d.getCounterpartyCode());
+        List<LimitKey> keys = LimitKey.spotKeys(d.getCounterpartyCode());
         limits.lock(keys);
-        balances.lock(d);
+        FxSettlement settlement = settlement(d);
+        balances.lock(settlement);
         nostros.lock(d);
         positions.lock(d);
         if (d.getContractNo() != null) contracts.lock(d.getContractNo());
 
         // 2) 锁下复检硬拦截（不含报价时效）
-        List<CheckResult> blocks = checker.checkForApproval(d);
+        List<CheckResult> blocks = checker.checkForApproval(terms(d), pricing(d));
         if (!blocks.isEmpty()) {
             throw new BusinessException(TreasuryErrorCode.PRE_TRADE_BLOCKED, "批准复检未通过", blocks);
         }
@@ -107,13 +111,12 @@ public class DealBookingService {
         limits.consume(dealNo, keys, d.getUsdEquivalent());
         List<JournalEntryEntity> journal = accounting.postFxSpot(d);
         positions.apply(d);
-        balances.apply(d);
+        balances.apply(settlement);
         nostros.apply(d);
-        Counterparty cp = counterparties.findById(d.getCounterpartyCode()).orElseThrow(() ->
-                new BusinessException(TreasuryErrorCode.UNKNOWN_REFERENCE, "未知对手: " + d.getCounterpartyCode()));
+        Counterparty cp = refdata.counterparty(d.getCounterpartyCode());
         String ref = "MT300-" + dealNo;
         mtMessages.save(new MtMessageEntity(ref, dealNo, "MT300", "PENDING_SEND",
-                mt300.build(d, props.getOwnBic(), cp.getBic())));
+                mt300.build(d, props.getOwnBic(), cp.bic())));
         if (d.getContractNo() != null) contracts.consume(d.getContractNo(), dealNo, d.getUsdEquivalent());
 
         d.setStatus(DealStatus.ACTIVE);
@@ -126,5 +129,22 @@ public class DealBookingService {
                 user.primaryRole() == null ? "UNKNOWN" : user.primaryRole(), "APPROVE", c));
         events.booked(d, journal.size(), ref);
         return new BookingResult(dealNo, journal.size(), ref);
+    }
+
+    /** 以成交落库字段重建报价要素（批准复检用）。 */
+    private static QuoteTerms terms(DealEntity d) {
+        return new QuoteTerms(d.getPair(), d.getSide(), d.getNotional(), d.getSpreadMethod(), d.getSpreadValue(),
+                d.getCounterpartyCode(), d.getValueDate(), d.getContractNo());
+    }
+
+    /** 以成交落库字段重建定价结果（批准复检用）。 */
+    private static PricingResult pricing(DealEntity d) {
+        return new PricingResult(d.getMid(), d.getBid(), d.getOffer(), d.getEffectiveSpread(), d.getClientRate(),
+                d.getCounterAmount(), d.getSpreadIncome(), d.getDeviationPct(), d.getUsdEquivalent());
+    }
+
+    private static FxSettlement settlement(DealEntity d) {
+        return new FxSettlement(d.getCounterpartyCode(), d.getSide(), d.getBaseCcy(), d.getTermCcy(), d.getNotional(),
+                d.getCounterAmount());
     }
 }

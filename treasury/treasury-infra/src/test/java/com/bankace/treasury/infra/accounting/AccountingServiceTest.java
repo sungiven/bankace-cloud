@@ -7,10 +7,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bankace.treasury.application.port.GlAccountRepository;
+import com.bankace.treasury.domain.refdata.GlAccount;
 import com.bankace.treasury.infra.TreasuryProperties;
-import com.bankace.treasury.infra.pricing.Side;
-import com.bankace.treasury.infra.refdata.GlAccount;
-import com.bankace.treasury.infra.refdata.GlAccountRepository;
+import com.bankace.treasury.domain.pricing.Side;
 import com.bankace.treasury.infra.trading.DealEntity;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -28,9 +28,8 @@ class AccountingServiceTest {
     void setUp() {
         TreasuryProperties props = new TreasuryProperties();
         props.setBusinessDate(LocalDate.of(2026, 11, 11));
-        GlAccount acct = mock(GlAccount.class);
-        when(acct.getName()).thenReturn("acct");
-        when(gl.findById(any())).thenReturn(Optional.of(acct));
+        GlAccount acct = new GlAccount("1801", "EUR", "acct", "D");
+        when(gl.find(any(), any())).thenReturn(Optional.of(acct));
         when(journal.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
         service = new AccountingService(journal, gl, props);
     }

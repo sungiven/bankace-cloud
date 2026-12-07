@@ -2,7 +2,7 @@ package com.bankace.treasury.infra.clearing;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bankace.treasury.infra.pricing.Side;
+import com.bankace.treasury.domain.pricing.Side;
 import com.bankace.treasury.infra.trading.DealEntity;
 import java.math.BigDecimal;
 import java.time.LocalDate;

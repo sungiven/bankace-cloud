@@ -8,7 +8,7 @@ import com.bankace.contracts.treasury.DealRejected;
 import com.bankace.contracts.treasury.DealSide;
 import com.bankace.contracts.treasury.DealSubmitted;
 import com.bankace.contracts.treasury.TreasuryTopics;
-import com.bankace.treasury.infra.pricing.Side;
+import com.bankace.treasury.domain.pricing.Side;
 import com.bankace.treasury.infra.trading.DealEntity;
 import org.springframework.stereotype.Component;
 

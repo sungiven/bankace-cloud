@@ -1,7 +1,7 @@
 package com.bankace.treasury.infra.trading;
 
-import com.bankace.treasury.infra.pricing.Side;
-import com.bankace.treasury.infra.pricing.SpreadMethod;
+import com.bankace.treasury.domain.pricing.Side;
+import com.bankace.treasury.domain.pricing.SpreadMethod;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;

@@ -5,8 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bankace.common.error.BusinessException;
 import com.bankace.treasury.AbstractTreasuryIT;
-import com.bankace.treasury.infra.pricing.*;
-import com.bankace.treasury.infra.refdata.*;
+import com.bankace.treasury.application.check.PreTradeChecker;
+import com.bankace.treasury.application.refdata.ReferenceDataService;
+import com.bankace.treasury.domain.check.CheckCode;
+import com.bankace.treasury.domain.check.CheckLevel;
+import com.bankace.treasury.domain.check.CheckResult;
+import com.bankace.treasury.domain.pricing.*;
+import com.bankace.treasury.domain.quote.QuoteTerms;
+import com.bankace.treasury.domain.refdata.CurrencyPair;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -19,23 +25,22 @@ class PreTradeCheckerIT extends AbstractTreasuryIT {
 
     @Autowired PreTradeChecker checker;
     @Autowired PricingEngine engine;
-    @Autowired CurrencyPairRepository pairs;
-    @Autowired CurrencyRepository currencies;
+    @Autowired ReferenceDataService refdata;
 
-    QuoteRequest req(String cp, Side side, String notional, String spread, LocalDate vd, String contract) {
-        return new QuoteRequest("EUR/USD", side, new BigDecimal(notional), SpreadMethod.PIPS,
+    QuoteTerms req(String cp, Side side, String notional, String spread, LocalDate vd, String contract) {
+        return new QuoteTerms("EUR/USD", side, new BigDecimal(notional), SpreadMethod.PIPS,
                 new BigDecimal(spread), cp, vd, contract);
     }
 
-    QuoteRequest case1() {
+    QuoteTerms case1() {
         return req("CITI_FX", Side.BUY, "1000000", "2", VD, "SVC-2026-331");
     }
 
-    List<CheckResult> run(QuoteRequest r) {
-        CurrencyPair cp = pairs.findById(r.pair()).orElseThrow();
-        PricingResult p = engine.price(new PricingRequest(cp.getBaseCcy(), cp.getTermCcy(), cp.getMid(), cp.getPip(),
-                cp.getOneSidePips(), r.side(), r.notional(), r.spreadMethod(), r.spreadValue(),
-                currencies.findById(cp.getBaseCcy()).orElseThrow().getUsdPer()));
+    List<CheckResult> run(QuoteTerms r) {
+        CurrencyPair cp = refdata.currencyPair(r.pair());
+        PricingResult p = engine.price(new PricingRequest(cp.baseCcy(), cp.termCcy(), cp.mid(), cp.pip(),
+                cp.oneSidePips(), r.side(), r.notional(), r.spreadMethod(), r.spreadValue(),
+                refdata.currency(cp.baseCcy()).usdPer()));
         return checker.check(r, p);
     }
 
