@@ -102,6 +102,57 @@ bash infra/nacos/import-config.sh                                        # 3. �
 (cd gateway && java -jar target/gateway-0.1.0-SNAPSHOT.jar)
 ```
 
+### 单体本地调试
+单体配置全在 `apps/bankace-monolith/src/main/resources/application.yml`，不连 Nacos、不用 Kafka，只依赖 PostgreSQL 与 Redis。
+
+**1. 准备（一次即可；`run-monolith.sh` 启动前也会做）**
+```bash
+sg docker -c 'docker compose -f infra/docker-compose.yml up -d --wait --no-recreate postgres redis'
+sg docker -c 'bash infra/postgres/ensure-databases.sh'   # 补齐 bankace 角色与 bankace_db（幂等）
+bash infra/keys/gen-jwt-keys.sh                           # JWT 密钥（已有则跳过）
+```
+
+**2. 数据库与 Redis**
+
+| 项 | 默认值 |
+|---|---|
+| PostgreSQL | `jdbc:postgresql://localhost:15432/bankace_db`，用户/密码 `bankace` / `bankace` |
+| schema | `iam` / `treasury` / `compliance`（业务）+ `platform`（Modulith `event_publication`），启动时按模块 Flyway 自动迁移 |
+| 超级用户（排查用） | `postgres` / `postgres` |
+| Redis | `localhost:16379`，无密码 |
+
+命令行查库：`sg docker -c 'docker compose -f infra/docker-compose.yml exec postgres psql -U bankace -d bankace_db'`。
+换库 / 换 Redis 不改 yml，用环境变量或启动参数覆盖（Spring Boot 外部化配置）：
+```bash
+SPRING_DATASOURCE_URL=jdbc:postgresql://myhost:5432/bankace_db \
+SPRING_DATASOURCE_USERNAME=xxx SPRING_DATASOURCE_PASSWORD=xxx \
+SPRING_DATA_REDIS_HOST=myhost SPRING_DATA_REDIS_PORT=6379 SPRING_DATA_REDIS_PASSWORD=xxx \
+java -jar bankace-monolith/target/bankace-monolith-0.1.0-SNAPSHOT.jar
+```
+
+**3. 调试**
+
+* **IDE 直接启动（推荐）**：IntelliJ 新建 Spring Boot / Application 运行配置——
+  Main class `com.bankace.BankaceMonolithApplication`，模块 `bankace-monolith`，JDK 21，
+  **工作目录 `$PROJECT_DIR$/apps`**（JWT 密钥路径 `file:../infra/keys/dev/...` 相对工作目录解析）。
+  以 Debug 启动即可在 iam / treasury / compliance 任意层下断点，下单 → 记账 → 合规告警全程在同一进程内。
+* **jar + 远程调试**：
+  ```bash
+  ./mvnw -q -Pmonolith -DskipTests package
+  cd apps && java -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005 \
+      -jar bankace-monolith/target/bankace-monolith-0.1.0-SNAPSHOT.jar
+  ```
+  IDE 中用 Remote JVM Debug 连 `localhost:5005`；需要调试启动过程时把 `suspend=n` 改为 `suspend=y`。
+
+调试提示：
+* 合规处理在 `DealBookedModuleListener`（`@Async`，成交事务**提交后**在另一线程执行），断点打在那里。
+* 处理失败的事件每 30s 定时补投；调试时嫌干扰可加 `--bankace.events.resubmit-period=1h`。
+* 看 SQL：`--logging.level.org.hibernate.SQL=debug`。
+* 单体与网关同用 8080：微服务栈在运行时先 `bash scripts/stop-local.sh`。
+* 种子用户初始密码 `Bankace@2026`（`bankace.iam.initial-password`，仅开发）。
+
+**4. 验证**：`curl localhost:8080/actuator/health`；端到端见下文「测试」中的单体形态命令。
+
 ### 地址与端口
 | 组件 | 地址 |
 |---|---|
